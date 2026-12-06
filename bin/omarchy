@@ -91,6 +91,7 @@ GROUP_DESCRIPTIONS[rollcall]="Hardware roll call: what answers, what is there bu
 GROUP_DESCRIPTIONS[setup]="Interactive setup wizards"
 GROUP_DESCRIPTIONS[shell]="Omarchy shell IPC helpers"
 GROUP_DESCRIPTIONS[snapshot]="System snapshots"
+GROUP_DESCRIPTIONS[softspace]="Softspace cavity Linux runtime, reversible snapshots, and ELF execution"
 GROUP_DESCRIPTIONS[sudo]="Sudo configuration helpers"
 GROUP_DESCRIPTIONS[system]="System status, suspend, hibernate, reboot, shutdown, logout, and lock"
 GROUP_DESCRIPTIONS[tailscale]="Tailscale helpers"

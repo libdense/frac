@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# frac-omarchy-fb-bridge — Bridge Softspace 320x200 linear cavity framebuffer to Omarchy/Hyprland
+
+set -euo pipefail
+
+if (( BASH_VERSINFO[0] < 5 )) && [[ -x /opt/homebrew/bin/bash ]]; then
+  exec /opt/homebrew/bin/bash "$0" "$@"
+fi
+
+if [[ -z ${OMARCHY_PATH:-} ]]; then
+  OMARCHY_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+  export OMARCHY_PATH
+fi
+
+OUT_PPM="${1:-$OMARCHY_PATH/frac/build/softspace_fb.ppm}"
+
+"$OMARCHY_PATH/bin/frac" boot \
+  --quiet \
+  --fb-out "$OUT_PPM" \
+  --cmd "/usr/bin/frac_guest_probe"
+
+printf '{"ok":true,"framebuffer_ppm":"%s","resolution":"320x200","format":"XRGB8888->P6"}\n' "$OUT_PPM"

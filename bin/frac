@@ -1,0 +1,169 @@
+#!/bin/bash
+
+# frac — Ho Krater e Monas: Native Linux for Softspace
+# Bridges Softspace 16x16x16 Skilling Hilbert + Pass H cavities (~10^15 B elastic Nu lattice),
+# 3-Stage BIOS/EFI POST (I KHET / SATURATE -> II MAAT / PROVE -> III KA / SETTLE),
+# RV32IMA Linux 6.5.12, unmodified Linux ELF & legacy Transformer LLM execution,
+# and zero-drift Ba/Akh snapshots sealed under their 8-tier Ren Merkle root.
+
+set -euo pipefail
+
+# On macOS development hosts where /bin/bash is 3.2, re-exec under Bash 5+ when available
+if (( BASH_VERSINFO[0] < 5 )) && [[ -x /opt/homebrew/bin/bash ]]; then
+  exec /opt/homebrew/bin/bash "$0" "$@"
+fi
+
+if [[ -z ${OMARCHY_PATH:-} ]]; then
+  OMARCHY_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+  export OMARCHY_PATH
+fi
+
+ENGINE="$OMARCHY_PATH/frac/build/frac-engine"
+SNAP_STORE="${FRAC_SNAPSHOT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/softspace/snapshots}"
+
+ensure_engine() {
+  if [[ ! -x $ENGINE ]]; then
+    make -C "$OMARCHY_PATH" all >&2
+  fi
+}
+
+show_help() {
+  cat <<'EOF'
+frac — Ho Krater e Monas (Native Linux on Softspace)
+
+Usage (canonical command + thematic alias):
+  frac boot [options]          kheper   three-stage becoming; boot Linux 6.5.12 in the krater
+  frac boot-post [--json]      post     standalone 3-stage BIOS/EFI POST (SATURATE/PROVE/SETTLE)
+  frac mem [--json]            nu       resident benben mound vs (1.000 x 10^15 B addressable) nu
+  frac run <elf> [args...]     ka       give an unmodified Linux ELF life inside the vessel
+  frac llm [options]           medu     run unmodified Llama-2 transformer with reversible ba depth
+  frac snapshot [name]         ba       seal a reversible overlay under its ren
+  frac restore [name]          akh      five fail-closed checks; reunite ka and ba with zero drift
+  frac verify [--receipt p]    maat     weigh the ib; write djehuty's record (FRAC-E2E-RECEIPT.json)
+  frac status                  ren      identity of the vessel: lattice, tiers, roots, snapshots
+  frac bench-metal [options]   khet     measure physical pass-h cavity residency on the vessel
+  frac lexicon                 djehuty  display the frac glossary, mathematical & cymatic lineage
+  frac omarchy <command...>             bridge desktop/system commands onto Softspace overlays
+EOF
+}
+
+if (( $# == 0 )); then
+  show_help
+  exit 0
+fi
+
+SUBCMD="$1"
+shift
+
+case "$SUBCMD" in
+--help | -h | help)
+  show_help
+  ;;
+boot | kheper | krater)
+  ensure_engine
+  exec "$ENGINE" boot "$@"
+  ;;
+boot-post | post)
+  ensure_engine
+  exec "$ENGINE" boot-post "$@"
+  ;;
+mem | nu)
+  ensure_engine
+  exec "$ENGINE" mem "$@"
+  ;;
+run | ka | ib)
+  ensure_engine
+  exec "$ENGINE" run "$@"
+  ;;
+llm | medu | nous)
+  ensure_engine
+  exec "$ENGINE" llm "$@"
+  ;;
+snapshot | ba)
+  ensure_engine
+  mkdir -p "$SNAP_STORE"
+  target="${1:-latest}"
+  if [[ $# -gt 0 ]]; then
+    shift
+  fi
+  if [[ $target != */* && $target != *.fracsnap ]]; then
+    snap_file="$SNAP_STORE/${target}.fracsnap"
+  else
+    snap_file="$target"
+  fi
+  exec "$ENGINE" snapshot "$snap_file" "$@"
+  ;;
+restore | akh)
+  ensure_engine
+  mkdir -p "$SNAP_STORE"
+  target="${1:-latest}"
+  if [[ $# -gt 0 ]]; then
+    shift
+  fi
+  if [[ $target != */* && $target != *.fracsnap ]]; then
+    snap_file="$SNAP_STORE/${target}.fracsnap"
+  else
+    snap_file="$target"
+  fi
+  exec "$ENGINE" restore "$snap_file" "$@"
+  ;;
+verify | maat)
+  ensure_engine
+  exec "$ENGINE" verify "$@"
+  ;;
+bench-metal | khet)
+  ensure_engine
+  exec "$ENGINE" bench-metal "$@"
+  ;;
+lexicon | djehuty | organs)
+  ensure_engine
+  exec "$ENGINE" lexicon
+  ;;
+status | ren)
+  mkdir -p "$SNAP_STORE"
+  snap_count=0
+  for f in "$SNAP_STORE"/*.fracsnap; do
+    [[ -e $f ]] && snap_count=$((snap_count + 1))
+  done
+  kmod_loaded="false"
+  if [[ -e /dev/softspace0 ]]; then
+    kmod_loaded="true"
+  fi
+  printf '{"distro":"frac","codename":"Ho Krater e Monas","base":"omarchy","softspace_spec":"draft-lmtlssss-softspace-00","hilbert_lattice":"16x16x16","elastic_potential_bytes":1000000000000000,"addressable_reference_label":"(1.000 x 10^15 B addressable)","merkle_tiers":[100,94,42,33,23,18,7,1],"bios_boot_stages":["SATURATE","PROVE","SETTLE"],"kernel_device_present":%s,"saved_snapshots":%d,"snapshot_store":"%s"}\n' \
+    "$kmod_loaded" "$snap_count" "$SNAP_STORE"
+  ;;
+omarchy)
+  if (( $# == 0 )); then
+    exec "$OMARCHY_PATH/bin/omarchy" --help
+  fi
+  if [[ $1 == "snapshot" ]]; then
+    shift
+    action="${1:-list}"
+    [[ $# -gt 0 ]] && shift
+    case "$action" in
+    create)
+      name="${1:-frac-$(date +%Y%m%d-%H%M%S)}"
+      exec "$OMARCHY_PATH/bin/frac-omarchy-snapshot" create "$name"
+      ;;
+    restore)
+      name="${1:-latest}"
+      exec "$OMARCHY_PATH/bin/frac-omarchy-snapshot" restore "$name"
+      ;;
+    list)
+      exec "$OMARCHY_PATH/bin/frac-omarchy-snapshot" list
+      ;;
+    *)
+      exec "$OMARCHY_PATH/bin/omarchy-snapshot" "$action" "$@"
+      ;;
+    esac
+  else
+    PATH="/opt/homebrew/opt/gawk/libexec/gnubin:/opt/homebrew/bin:$OMARCHY_PATH/bin:$PATH" \
+      exec "$OMARCHY_PATH/bin/omarchy" "$@"
+  fi
+  ;;
+*)
+  echo "Unknown frac command: $SUBCMD" >&2
+  show_help >&2
+  exit 1
+  ;;
+esac

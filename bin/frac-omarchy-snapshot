@@ -1,0 +1,47 @@
+#!/bin/bash
+
+# frac-omarchy-snapshot — Map Omarchy system snapshots onto zero-drift Softspace reversible overlays
+
+set -euo pipefail
+
+if (( BASH_VERSINFO[0] < 5 )) && [[ -x /opt/homebrew/bin/bash ]]; then
+  exec /opt/homebrew/bin/bash "$0" "$@"
+fi
+
+if [[ -z ${OMARCHY_PATH:-} ]]; then
+  OMARCHY_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+  export OMARCHY_PATH
+fi
+
+SNAP_STORE="${FRAC_SNAPSHOT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/softspace/snapshots}"
+mkdir -p "$SNAP_STORE"
+
+ACTION="${1:-create}"
+if [[ $# -gt 0 ]]; then
+  shift
+fi
+
+case "$ACTION" in
+create)
+  NAME="${1:-omarchy-$(date +%Y%m%d-%H%M%S)}"
+  OUT="$SNAP_STORE/${NAME%.fracsnap}.fracsnap"
+  "$OMARCHY_PATH/bin/frac" snapshot "$OUT"
+  ln -sf "$(basename "$OUT")" "$SNAP_STORE/latest.fracsnap"
+  ;;
+restore)
+  NAME="${1:-latest}"
+  TARGET="$SNAP_STORE/${NAME%.fracsnap}.fracsnap"
+  exec "$OMARCHY_PATH/bin/frac" restore "$TARGET"
+  ;;
+list)
+  for snap in "$SNAP_STORE"/*.fracsnap; do
+    [[ -e $snap ]] || continue
+    [[ -L $snap && $(basename "$snap") == "latest.fracsnap" ]] && continue
+    printf '%s\t%s\n' "$(basename "${snap%.fracsnap}")" "$snap"
+  done
+  ;;
+*)
+  echo "Usage: frac-omarchy-snapshot <create [name]|restore [name]|list>" >&2
+  exit 1
+  ;;
+esac

@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# frac-omarchy-run — Execute an unmodified Linux ELF binary over Softspace Hilbert cavities
+
+set -euo pipefail
+
+if [[ -z ${OMARCHY_PATH:-} ]]; then
+  OMARCHY_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+  export OMARCHY_PATH
+fi
+
+exec "$OMARCHY_PATH/bin/frac" run "$@"

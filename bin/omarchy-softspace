@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# omarchy:summary=Manage frac Softspace cavities, 3-stage BIOS boot, elastic ~10^15 Nu memory, and Ren/Ba snapshots
+# omarchy:subcommand=boot [options] — 3-Stage BIOS POST (SATURATE->PROVE->SETTLE) + Boot Linux 6.5.12 on Softspace
+# omarchy:subcommand=mem [--json] — Query resident Khet cavities alongside (1.000 x 10^15 B addressable) Nu ceiling
+# omarchy:subcommand=run <elf> [args...] — Execute an unmodified Linux ELF binary inside interior Ib/Nous
+# omarchy:subcommand=llm [options] — Run legacy Llama-2 Transformer ELF with reversible Ba KV-cache depth
+# omarchy:subcommand=snapshot [name] — Seal an 8-tier SHA-256 Ren Merkle Softspace system snapshot
+# omarchy:subcommand=restore [name] — Verify 5 Ma'at fail-closed proofs and uncompute/restore a snapshot
+# omarchy:subcommand=verify — Run live end-to-end Softspace-Linux verification
+# omarchy:subcommand=lexicon — Display Ho Krater e Monas organ & mathematical glossary
+# omarchy:subcommand=status — Show Softspace cavity lattice and snapshot store status
+# omarchy:examples=omarchy softspace mem | omarchy softspace boot --json | omarchy softspace verify
+
+set -euo pipefail
+
+if [[ -z ${OMARCHY_PATH:-} ]]; then
+  OMARCHY_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+  export OMARCHY_PATH
+fi
+
+if (( $# == 0 )); then
+  exec "$OMARCHY_PATH/bin/frac" status
+else
+  exec "$OMARCHY_PATH/bin/frac" "$@"
+fi
