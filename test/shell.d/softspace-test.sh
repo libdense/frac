@@ -1,6 +1,7 @@
 #!/bin/bash
 
-# Softspace cavity CLI, 3-stage BIOS POST, elastic ~10^15 Nu memory, fail-closed Ren/Ba restore, and ELF tests
+# Softspace cavity CLI, LEXICON v1.1 aliases, 3-stage KHET.NU/MAAT.REN/IB.KA plates,
+# elastic ~10^15 Nu waters vs Benben residency, fail-closed Ren/Ba/Akh Aufhebung, and Ib ELF tests
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/base-test.sh"
 
@@ -8,46 +9,58 @@ TMP_SNAP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_SNAP_DIR"' EXIT
 export FRAC_SNAPSHOT_DIR="$TMP_SNAP_DIR"
 
-status_json=$("$ROOT/bin/frac" ren)
-if [[ $status_json == *'"hilbert_lattice":"16x16x16"'* && $status_json == *'"elastic_potential_bytes":1000000000000000'* ]]; then
-  pass "frac status/ren reports 16x16x16 Hilbert lattice and 10^15 B elastic ceiling"
+status_json=$("$ROOT/bin/frac" sheut)
+if [[ $status_json == *'"hilbert_lattice":"16x16x16"'* && $status_json == *'"elastic_potential_bytes":1000000000000000'* && $status_json == *'"KHET.NU"'* ]]; then
+  pass "frac status/sheut reports 16x16x16 Hilbert lattice, 10^15 B Nu ceiling, and BIOS stage plates"
 else
-  fail "frac status/ren reports 16x16x16 Hilbert lattice and 10^15 B elastic ceiling" "$status_json"
+  fail "frac status/sheut reports 16x16x16 Hilbert lattice, 10^15 B Nu ceiling, and BIOS stage plates" "$status_json"
 fi
 
-post_lines=$("$ROOT/bin/frac" boot-post)
-if [[ $post_lines == *"FRAC-STAGE 1 SATURATE"* && $post_lines == *"FRAC-STAGE 2 PROVE"* && $post_lines == *"FRAC-STAGE 3 SETTLE"* && $post_lines == *"status=pass"* ]]; then
-  pass "frac boot-post executes 3-stage BIOS SATURATE/PROVE/SETTLE pipeline"
+post_combined=$("$ROOT/bin/frac" post 2>&1)
+if [[ $post_combined == *"FRAC-STAGE 1 SATURATE organ=Nu_Khet"* &&
+      $post_combined == *"FRAC-STAGE 2 PROVE organ=Maat_Ren"* &&
+      $post_combined == *"FRAC-STAGE 3 SETTLE organ=Ib_Ka"* &&
+      $post_combined == *"KHET.NU   The vessel fills"* &&
+      $post_combined == *"MAAT.REN  The heart is weighed"* &&
+      $post_combined == *"IB.KA     The ka takes its house"* ]]; then
+  pass "frac boot-post/post emits FRAC-STAGE machine hooks and KHET.NU / MAAT.REN / IB.KA plates"
 else
-  fail "frac boot-post executes 3-stage BIOS SATURATE/PROVE/SETTLE pipeline" "$post_lines"
+  fail "frac boot-post/post emits FRAC-STAGE machine hooks and KHET.NU / MAAT.REN / IB.KA plates" "$post_combined"
+fi
+
+lex_out=$("$ROOT/bin/frac" djehuty)
+if [[ $lex_out == *"Aufhebung"* && $lex_out == *"Wechselbestimmung"* && $lex_out == *"CIRCLE011"* && $lex_out == *"Mordell"* ]]; then
+  pass "frac lexicon/djehuty surfaces theurgic, alchemical, idealist, mathematical, and CIRCLE011 cymatic lineage"
+else
+  fail "frac lexicon/djehuty surfaces theurgic, alchemical, idealist, mathematical, and CIRCLE011 cymatic lineage" "$lex_out"
 fi
 
 mem_json=$("$ROOT/bin/frac" nu --json --probe-offset 500000000000000)
 if [[ $mem_json == *'"elastic_potential_bytes": 1000000000000000'* && $mem_json == *'"sparse_extended_pages": 1'* && $mem_json == *'"resident_bytes":'* ]]; then
-  pass "frac mem/nu materializes sparse 0.5 PB page on demand alongside 10^15 B reference ceiling"
+  pass "frac mem/nu/khet materializes sparse 0.5 PB page on demand alongside 10^15 B Nu reference ceiling"
 else
-  fail "frac mem/nu materializes sparse 0.5 PB page on demand alongside 10^15 B reference ceiling" "$mem_json"
+  fail "frac mem/nu/khet materializes sparse 0.5 PB page on demand alongside 10^15 B Nu reference ceiling" "$mem_json"
 fi
 
-elf_json=$("$ROOT/bin/frac" ka --json "$ROOT/frac/fixtures/hello_linux.elf" -- --check)
+elf_json=$("$ROOT/bin/frac" ib --json "$ROOT/frac/fixtures/hello_linux.elf" -- --check)
 if [[ $elf_json == *'"ok": true'* && $elf_json == *'HELLO_LINUX_ELF_OK'* ]]; then
-  pass "frac run/ka executes unmodified RV32IMA Linux ELF binary across boundary cut"
+  pass "frac run/ib executes unmodified RV32IMA Linux ELF binary inside interior sensation"
 else
-  fail "frac run/ka executes unmodified RV32IMA Linux ELF binary across boundary cut" "$elf_json"
+  fail "frac run/ib executes unmodified RV32IMA Linux ELF binary inside interior sensation" "$elf_json"
 fi
 
-snap_out=$("$ROOT/bin/frac-omarchy-snapshot" create ci-overlay)
+snap_out=$("$ROOT/bin/frac" ren ci-overlay)
 if [[ $snap_out == *'"ok":true'* && -f "$TMP_SNAP_DIR/ci-overlay.fracsnap" ]]; then
-  pass "frac-omarchy-snapshot seals 8-tier Ren Merkle + COSE_Sign1 system snapshot"
+  pass "frac snapshot/ren/ba seals 8-tier Ren Merkle + COSE_Sign1 system snapshot"
 else
-  fail "frac-omarchy-snapshot seals 8-tier Ren Merkle + COSE_Sign1 system snapshot" "$snap_out"
+  fail "frac snapshot/ren/ba seals 8-tier Ren Merkle + COSE_Sign1 system snapshot" "$snap_out"
 fi
 
-restore_out=$("$ROOT/bin/frac-omarchy-restore" ci-overlay)
+restore_out=$("$ROOT/bin/frac" akh ci-overlay)
 if [[ $restore_out == *'"ok":true'* && $restore_out == *'"restore_byte_delta":0'* ]]; then
-  pass "frac-omarchy-restore verifies Ma'at fail-closed proofs and uncomputes Ba overlay with 0 byte delta"
+  pass "frac restore/akh verifies 5 Maat fail-closed proofs and Aufhebung uncomputes Ba overlay with 0 drift"
 else
-  fail "frac-omarchy-restore verifies Ma'at fail-closed proofs and uncomputes Ba overlay with 0 byte delta" "$restore_out"
+  fail "frac restore/akh verifies 5 Maat fail-closed proofs and Aufhebung uncomputes Ba overlay with 0 drift" "$restore_out"
 fi
 
 # Corrupt 1 byte inside the sealed snapshot RAM payload and confirm fail-closed rejection
@@ -60,8 +73,8 @@ b[-1024] ^= 0x01
 open(p, "wb").write(b)
 ' "$TMP_SNAP_DIR/tampered.fracsnap"
 
-if "$ROOT/bin/frac-omarchy-restore" tampered >/dev/null 2>&1; then
-  fail "frac-omarchy-restore rejects single-bit tampered snapshot fail-closed"
+if "$ROOT/bin/frac" akh tampered >/dev/null 2>&1; then
+  fail "frac restore/akh rejects single-bit tampered snapshot fail-closed"
 else
-  pass "frac-omarchy-restore rejects single-bit tampered snapshot fail-closed"
+  pass "frac restore/akh rejects single-bit tampered snapshot fail-closed"
 fi

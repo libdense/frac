@@ -1,15 +1,28 @@
 {
-  "schema": "aquarius.softspace.omarchy.v1",
+  "schema": "aquarius.softspace.frac.krater.v1",
+  "codename": "Ho Krater e Monas",
   "spec": "draft-lmtlssss-softspace-00",
+  "lineage": "Aquarius-1.9.0-A0-A20+CIRCLE011",
+  "biosBecoming": {
+    "stage1": {"id": "SATURATE", "plate": "KHET.NU", "title": "The vessel fills.", "phase": "nigredo"},
+    "stage2": {"id": "PROVE", "plate": "MAAT.REN", "title": "The heart is weighed.", "phase": "albedo"},
+    "stage3": {"id": "SETTLE", "plate": "IB.KA", "title": "The ka takes its house.", "phase": "rubedo"}
+  },
   "cavity": {
     "hilbertCube": "16x16x16",
     "hilbertSites": 4096,
+    "zeckendorf4096": [2584, 987, 377, 144, 3, 1],
     "pageBytes": 4096,
+    "elasticNuReferenceBytes": 1000000000000000,
+    "elasticNuReferenceLabel": "(1.000 x 10^15 B addressable)",
     "passHBitsPerParticle": 57.5849625,
+    "mordellRing": "Z/12Z ~= Trit x Z/4Z",
+    "cymaticOrigin": "CIRCLE011-16lane-Chladni-Jenny",
     "merkleTierLabels": [100, 94, 42, 33, 23, 18, 7, 1],
     "domainPrefix": "jolt.creature.v2\\u0000"
   },
-  "boundaryCut": {
+  "boundaryCutGrenze": {
+    "biosResetVector": "0x00001000",
     "uartConsoleMmio": "0x10000000",
     "virtioBlkMmio": "0x10001000",
     "waylandLinearFbControlMmio": "0x10002000",
@@ -18,9 +31,9 @@
     "httpc02CorotatingRotorMmio": "0x10003000",
     "softspaceCavityControlMmio": "0x10004000"
   },
-  "snapshots": {
-    "backend": "softspace-reversible-overlay",
-    "zeroDriftRequired": true,
-    "failClosedChecks": 5
+  "snapshotsRenBaAkh": {
+    "backend": "softspace-reversible-ba-overlay",
+    "aufhebungZeroDrift": true,
+    "maatFailClosedChecks": 5
   }
 }

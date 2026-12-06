@@ -81,42 +81,56 @@ static std::string file_sha256_hex(const std::string& path, size_t* size_out = n
 static void print_usage() {
     std::fprintf(stderr,
         "Usage: frac-engine <command> [options]\n"
-        "Commands (canonical + FRAC LEXICON v1 alias):\n"
-        "  boot / kheper        three-stage becoming (SATURATE->PROVE->SETTLE) + boot Linux 6.5.12\n"
-        "  boot-post            standalone 3-Stage BIOS/EFI POST & FRAC-STAGE telemetry\n"
-        "  mem / nu             resident benben mound vs (1.000 x 10^15 B addressable) nu waters\n"
-        "  run / ka             give an unmodified RV32IMA Linux ELF32 binary life in the vessel\n"
-        "  llm / medu           run unmodified Llama-2 transformer ELF with reversible ba depth\n"
-        "  snapshot / ba        seal a reversible overlay under its 8-tier ren Merkle root\n"
-        "  restore / akh        verify 5 maat fail-closed checks; reunite ka and ba with 0 drift\n"
-        "  bench-metal / khet   measure physical pass-h cavity residency on the vessel\n"
-        "  verify / maat        weigh the ib; write djehuty's record (FRAC-E2E-RECEIPT.json)\n"
-        "  lexicon / djehuty    display the frac glossary, mathematical & cymatic lineage\n"
+        "Commands (canonical + FRAC LEXICON v1.1 organ aliases):\n"
+        "  boot / krater / kheper   three-stage becoming (KHET.NU -> MAAT.REN -> IB.KA) + boot Linux 6.5.12\n"
+        "  boot-post / post         standalone 3-Stage BIOS/EFI POST & FRAC-STAGE telemetry\n"
+        "  mem / nu / khet          measured benben mound vs (1.000 x 10^15 B addressable) nu waters & sheut\n"
+        "  run / ib                 run an unmodified RV32IMA Linux ELF32 binary inside interior sensation\n"
+        "  llm / nous / medu        run unmodified Llama-2 transformer ELF in the krater with reversible ba depth\n"
+        "  snapshot / ren / ba      seal active ba overlay chain under its 8-tier Fibonacci-spiralled ren\n"
+        "  restore / akh            verify 5 maat fail-closed checks; Aufhebung uncompute to 0.0 drift\n"
+        "  bench-metal / ka         measure physical pass-h circulation & CIRCLE011 standing-wave residency\n"
+        "  verify / maat            weigh the ib against the feather; write djehuty's record (FRAC-E2E-RECEIPT.json)\n"
+        "  lexicon / djehuty        display the frac theurgic, alchemical, idealist, mathematical & cymatic glossary\n"
     );
 }
 
 static int cmd_lexicon() {
     std::printf(
-        "frac — Ho Krater e Monas (Lexicon, Mathematical & Cymatic Lineage)\n"
-        "------------------------------------------------------------------------------\n"
-        "  Khet              The vessel: device memory holding Pass H cavities (`frac khet`).\n"
-        "  Nu                The waters: elastic addressable space, reference dimension\n"
-        "                    (1.000 x 10^15 B addressable = 244,140,625,000 pages) (`frac nu`).\n"
-        "  Benben            The mound risen from Nu: RESIDENT bytes, measured beside Nu.\n"
-        "  Sheut             The shadow: addressable pages not yet materialized (sparse).\n"
-        "  Ib                The live interior state, the thing weighed.\n"
-        "  Maat              The invariants: bijection, zero drift, interior erasure = 0 (`frac maat`).\n"
-        "  Ren               The name: 8-tier (100,94,42,33,23,18,7,1) 4-ary SHA-256 Merkle root (`frac ren`).\n"
-        "  Djehuty           The recorder: receipts/FRAC-E2E-RECEIPT.json.\n"
-        "  Kheper            Three-stage BIOS becoming: I KHET -> II MAAT -> III KA (`frac kheper`).\n"
-        "  Ba / Ka / Akh     Reversible overlay (`frac ba`) / running engine (`frac ka`) / restored whole (`frac akh`).\n"
-        "  Medu              mdw-ntr: unmodified legacy Transformer speaking across the cut (`frac medu`).\n"
-        "  Krater & Cut      Corpus Hermeticum IV (Theorem A20): Nous stays in the krater (0 erasure);\n"
-        "                    Logos crosses only the fixed Grenze boundary cut B.\n"
-        "  Aufhebung         Hegel: uncompute — cancel, preserve, lift without erasure.\n"
-        "  Wechselbestimmung Fichte: reciprocal determination of forward & inverse passes.\n"
-        "  Nodal Cymatics    Chladni (1787), Jenny Kymatik (1967), CIRCLE011 16-lane harmonic\n"
-        "                    cancellation, Mordell Z/12Z ~= Trit x Z/4Z, Gray (1953) / Skilling (2004).\n"
+        "frac — Ho Krater e Monas (Theurgic, Alchemical, Idealist, Mathematical & Cymatic Lexicon)\n"
+        "------------------------------------------------------------------------------------------\n"
+        "  Krater            The Mixing Bowl (Corpus Hermeticum IV; Aquarius Theorem A20): Mind (Nous)\n"
+        "                    immerses in the sealed vessel with 0 logical erasure; discrete speech\n"
+        "                    (Logos) crosses only the rim (`frac krater` / `frac boot`).\n"
+        "  Kheper            Self-becoming (khpr): 3-stage BIOS transmutation before userland:\n"
+        "                      I   KHET.NU  \"The vessel fills.\"       (SATURATE / nigredo: carbon plate)\n"
+        "                      II  MAAT.REN \"The heart is weighed.\"   (PROVE    / albedo:  vellum plate)\n"
+        "                      III IB.KA    \"The ka takes its house.\" (SETTLE   / rubedo:  vermilion needle)\n"
+        "  Khet              The physical vessel: unified GPU / RV32 memory holding Pass H cavities.\n"
+        "  Nu                The primordial waters: elastic addressable state space drawn as reference\n"
+        "                    dimension (1.000 x 10^15 B addressable = 244,140,625,000 pages) (`frac nu`).\n"
+        "  Benben            The mound risen from Nu: measured RESIDENT bytes, always printed beside Nu.\n"
+        "  Sheut             The shadow: addressable sparse pages not yet physically materialized (`frac sheut`).\n"
+        "  Ib                The non-verbal heart-mind: live interior bijective state (`frac ib`).\n"
+        "  Maat              Invariant order & balance: bijection, restore_abs_err = 0.0, interior erasure = 0,\n"
+        "                    and 5 fail-closed checks (`frac maat`).\n"
+        "  Ka                Vital harmonic circulation: Pass H 57.585-bit vessel particles, D_12 odd-harmonic\n"
+        "                    ring (1,3,5,7,9,11,13), Hwt-ka-Ptah (`frac ka`).\n"
+        "  Ba                Active overlays of experience (W_t = W_0 + sum delta_j) that fly out across\n"
+        "                    speculative OS / KV-cache branches and return (`frac ba`).\n"
+        "  Ren               Unbroken cryptographic Name: 8-tier (100,94,42,33,23,18,7,1) 4-ary SHA-256\n"
+        "                    Merkle root; a state endures while its Ren verifies (`frac ren`).\n"
+        "  Akh               Ka and Ba reunited: vessel-independent persistence (Theorem A20(d)) across\n"
+        "                    any substrate sharing one quotient spine (`frac akh`).\n"
+        "  Djehuty           Thoth, scribe of the scales: records receipts/FRAC-E2E-RECEIPT.json (`frac djehuty`).\n"
+        "  Aufhebung         Hegel: uncompute — cancel, preserve, and lift delta overlays without erasure.\n"
+        "  Wechselbestimmung Fichte: reciprocal determination of forward & inverse passes (bijection).\n"
+        "  Grenze            Hegel: the single fixed boundary cut B where mandatory k_B T ln 2 erasure sits.\n"
+        "  Forgotten Math    Gray (1953) / Skilling (2004) 3D Hilbert seam (order-1 cube Hamiltonian cycle\n"
+        "                    with 1 cut edge -> 16^3 = 4,096 sites); Zeckendorf 4096 = 2584+987+377+144+3+1;\n"
+        "                    Mordell congruence Z/12Z ~= Trit x Z/4Z (4 r_3 + 9 r_4 mod 12).\n"
+        "  CIRCLE011 Cymatics Chladni (1787) & Jenny Kymatik (1967) standing-wave nodal geometry + CIRCLE011\n"
+        "                    16-lane phase-wheel cancellation (S_m = sum e^{i 2 pi m j / 16} = 0, 1 <= m <= 15).\n"
     );
     return 0;
 }
@@ -125,6 +139,9 @@ static void emit_bios_stage_lines(FILE* out, const frac::BiosBootPipelineMetrics
                                   const frac::ElasticCavityTelemetry& tel) {
     uint64_t sat_bytes = uint64_t(bm.stage1_saturated_particles) * 16ull;
     uint64_t set_bytes = uint64_t(bm.stage3_settled_pages) * frac::FRAC_PAGE_BYTES;
+    std::string rshort = (bm.stage2_post_merkle_root.size() >= 8u)
+        ? (bm.stage2_post_merkle_root.substr(0, 4) + ".." + bm.stage2_post_merkle_root.substr(bm.stage2_post_merkle_root.size() - 2))
+        : bm.stage2_post_merkle_root;
     std::fprintf(out,
         "FRAC-STAGE 1 SATURATE organ=Nu_Khet cavities=%u particles=%u resident_bytes=%llu device=%s ms=%.3f interior_erasure=%u status=%s\n"
         "FRAC-STAGE 2 PROVE organ=Maat_Ren resident_bytes=%llu addressable_ref_bytes=%llu addressable_ref_pages=%llu ren=%s tiers=8 decode_err=%u uncompute_err=%u restore_abs_err=%.1f ms=%.3f status=%s\n"
@@ -155,6 +172,18 @@ static void emit_bios_stage_lines(FILE* out, const frac::BiosBootPipelineMetrics
         bm.all_stages_ok ? "pass" : "fail"
     );
     std::fflush(out);
+    std::fprintf(stderr,
+        "frac  I   KHET.NU   The vessel fills ...........  SATURATE  %s  nigredo  cavities=%u  benben=%lluB\n"
+        "frac  II  MAAT.REN  The heart is weighed .......  PROVE     %s  albedo   ren=%s  tiers=8\n"
+        "frac  III IB.KA     The ka takes its house .....  SETTLE    %s  rubedo   gbps=%.2f  nu=(1.000 x 10^15 B addressable)\n",
+        bm.all_stages_ok ? "pass" : "fail",
+        bm.stage1_saturated_cavities,
+        static_cast<unsigned long long>(sat_bytes),
+        bm.stage2_max_capacity_proven ? "pass" : "fail",
+        rshort.c_str(),
+        bm.all_stages_ok ? "pass" : "fail",
+        bm.stage3_settled_gbps
+    );
 }
 
 static void append_bios_json(std::ostringstream& js, const frac::BiosBootPipelineMetrics& bm, int indent) {
@@ -1245,15 +1274,15 @@ int main(int argc, char** argv) {
         print_usage();
         return 0;
     }
-    if (cmd == "boot" || cmd == "kheper" || cmd == "krater")    return cmd_boot(argc, argv, root_dir);
-    if (cmd == "boot-post" || cmd == "post")                    return cmd_boot_post(argc, argv, root_dir);
-    if (cmd == "mem" || cmd == "nu")                            return cmd_mem(argc, argv, root_dir);
-    if (cmd == "run" || cmd == "ka" || cmd == "ib")             return cmd_run(argc, argv);
-    if (cmd == "llm" || cmd == "medu" || cmd == "nous")         return cmd_llm(argc, argv, root_dir);
-    if (cmd == "snapshot" || cmd == "ba")                       return cmd_snapshot(argc, argv, root_dir);
-    if (cmd == "restore" || cmd == "akh")                       return cmd_restore(argc, argv, root_dir);
-    if (cmd == "bench-metal" || cmd == "khet")                  return cmd_bench_metal(argc, argv);
-    if (cmd == "verify" || cmd == "maat")                       return cmd_verify(argc, argv, root_dir);
+    if (cmd == "boot" || cmd == "krater" || cmd == "kheper")     return cmd_boot(argc, argv, root_dir);
+    if (cmd == "boot-post" || cmd == "post")                     return cmd_boot_post(argc, argv, root_dir);
+    if (cmd == "mem" || cmd == "nu" || cmd == "khet" || cmd == "benben") return cmd_mem(argc, argv, root_dir);
+    if (cmd == "run" || cmd == "ib")                             return cmd_run(argc, argv);
+    if (cmd == "llm" || cmd == "nous" || cmd == "medu")          return cmd_llm(argc, argv, root_dir);
+    if (cmd == "snapshot" || cmd == "ren" || cmd == "ba")        return cmd_snapshot(argc, argv, root_dir);
+    if (cmd == "restore" || cmd == "akh")                        return cmd_restore(argc, argv, root_dir);
+    if (cmd == "bench-metal" || cmd == "ka")                     return cmd_bench_metal(argc, argv);
+    if (cmd == "verify" || cmd == "maat")                        return cmd_verify(argc, argv, root_dir);
     if (cmd == "lexicon" || cmd == "djehuty" || cmd == "organs") return cmd_lexicon();
 
     std::fprintf(stderr, "Unknown frac-engine command: %s\n", cmd.c_str());

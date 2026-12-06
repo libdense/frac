@@ -4,10 +4,10 @@
   "codename": "Ho Krater e Monas",
   "base": "omacom/omarchy",
   "branch": "quattro",
-  "timestamp_utc": "2026-12-06T00:06:38Z",
+  "timestamp_utc": "2026-12-06T00:17:36Z",
   "provenance_tag": "measured",
   "all_journeys_passed": true,
-  "suite_wall_seconds": 13.635766,
+  "suite_wall_seconds": 14.844425,
   "thematic_lineage_krater": {
     "monograph": "Aquarius 1.9.0 (Theorems A0-A20: Ho Krater e Monas)",
     "cymatic_origin": "CIRCLE011 16-lane standing-wave harmonic cancellation + D_12 odd-harmonic ring",
@@ -34,7 +34,7 @@
       "saturated_cavities": 606208,
       "saturated_particles": 4849664,
       "saturated_mib": 180.000000,
-      "saturate_ms": 6.490750,
+      "saturate_ms": 5.545708,
       "interior_logical_erasure_bits": 0
     },
     "stage2_prove_maat_ren": {
@@ -48,7 +48,7 @@
       "state_uncompute_errors": 0,
       "ieee754_restore_errors": 0,
       "restore_abs_err": 0.000000,
-      "post_ms": 98.874083
+      "post_ms": 96.951792
     },
     "stage3_settle_ib_ka": {
       "organ": "Ib_Ka",
@@ -56,16 +56,16 @@
       "settled_cavities": 303104,
       "settled_particles": 2424832,
       "settled_mib": 16.000000,
-      "settled_cavities_per_sec": 71460808.249330,
-      "settled_gbps": 31.396403,
+      "settled_cavities_per_sec": 71491008.744814,
+      "settled_gbps": 31.409671,
       "elastic_headroom_bytes": 999999983222784,
       "volume_sweep": [
-        {"pages": 128, "cavities": 9472, "particles": 75776, "working_set_mib": 0.500000, "dispatch_ms": 0.227014, "cavities_per_sec": 41724314.878209, "effective_gbps": 18.331634},
-        {"pages": 256, "cavities": 18944, "particles": 151552, "working_set_mib": 1.000000, "dispatch_ms": 0.444583, "cavities_per_sec": 42610688.855179, "effective_gbps": 18.721064},
-        {"pages": 512, "cavities": 37888, "particles": 303104, "working_set_mib": 2.000000, "dispatch_ms": 0.896403, "cavities_per_sec": 42266713.610069, "effective_gbps": 18.569938},
-        {"pages": 1024, "cavities": 75776, "particles": 606208, "working_set_mib": 4.000000, "dispatch_ms": 1.665639, "cavities_per_sec": 45493655.828115, "effective_gbps": 19.987699},
-        {"pages": 2048, "cavities": 151552, "particles": 1212416, "working_set_mib": 8.000000, "dispatch_ms": 2.510764, "cavities_per_sec": 60360913.431409, "effective_gbps": 26.519649},
-        {"pages": 4096, "cavities": 303104, "particles": 2424832, "working_set_mib": 16.000000, "dispatch_ms": 4.241542, "cavities_per_sec": 71460808.249330, "effective_gbps": 31.396403}
+        {"pages": 128, "cavities": 9472, "particles": 75776, "working_set_mib": 0.500000, "dispatch_ms": 0.225708, "cavities_per_sec": 41965659.759763, "effective_gbps": 18.437669},
+        {"pages": 256, "cavities": 18944, "particles": 151552, "working_set_mib": 1.000000, "dispatch_ms": 0.436903, "cavities_per_sec": 43359764.226707, "effective_gbps": 19.050171},
+        {"pages": 512, "cavities": 37888, "particles": 303104, "working_set_mib": 2.000000, "dispatch_ms": 0.897694, "cavities_per_sec": 42205897.248399, "effective_gbps": 18.543218},
+        {"pages": 1024, "cavities": 75776, "particles": 606208, "working_set_mib": 4.000000, "dispatch_ms": 1.688903, "cavities_per_sec": 44867000.665542, "effective_gbps": 19.712377},
+        {"pages": 2048, "cavities": 151552, "particles": 1212416, "working_set_mib": 8.000000, "dispatch_ms": 2.359542, "cavities_per_sec": 64229422.824400, "effective_gbps": 28.219284},
+        {"pages": 4096, "cavities": 303104, "particles": 2424832, "working_set_mib": 16.000000, "dispatch_ms": 4.239750, "cavities_per_sec": 71491008.744814, "effective_gbps": 31.409671}
       ]
     }
   },
@@ -101,7 +101,7 @@
     "cpu_pass_h_57_585b_roundtrip_tested": 4096,
     "cpu_pass_h_roundtrip_errors": 0,
     "merkle_tiers": [100, 94, 42, 33, 23, 18, 7, 1],
-    "merkle_build_ms": 102.523958,
+    "merkle_build_ms": 90.210750,
     "sampled_inclusions_verified": 32,
     "single_bit_tamper_fail_closed_rejected": true,
     "cose_sign1_verified": true,
@@ -116,7 +116,7 @@
     "cycles_verified": 25000,
     "total_junction_evaluations": 1113991112,
     "mismatches": 0,
-    "wall_ms": 174.322375,
+    "wall_ms": 199.616416,
     "state_sha256": "1dfe96e05e759dcd34d71c473b93c1463aa1fc227707a034f613b866896a5bd6"
   },
   "journey_1_linux_boot_on_softspace": {
@@ -134,8 +134,8 @@
     "prompt_instructions": 50207389,
     "total_instructions": 664857185,
     "total_cycles": 826464884,
-    "boot_wall_seconds": 7.564745,
-    "effective_mips": 87.888909,
+    "boot_wall_seconds": 8.320054,
+    "effective_mips": 79.910198,
     "interior_logical_erasure_bits": 0,
     "interior_bijective_steps": 826464884,
     "boundary_events": 7132,
@@ -164,7 +164,7 @@
     "legacy_llm_architecture": "Llama2-RoPE-RMSNorm-SwiGLU-KVCache (4 layers, dim=32, hidden=84, heads=4, vocab=256, fp32)",
     "legacy_llm_total_instructions": 864269033,
     "legacy_llm_total_syscalls": 64,
-    "legacy_llm_wall_ms": 4895.487417,
+    "legacy_llm_wall_ms": 5280.626083,
     "legacy_llm_interior_erasure_bits": 0,
     "legacy_llm_generated_output": "Softspace runs Linux natively on Omarchy with ze\n[legacy_llama2_done layers=4 dim=32 hidden=84 steps=48 top_logit=12.8387]\n"
   },
@@ -193,12 +193,12 @@
     "bits_per_particle": 57.584963,
     "reversible_depth_D": 128,
     "resident_metal_mib": 106.031250,
-    "process_rss_mib": 168.093750,
-    "encode_gpu_ms": 3.431542,
-    "reversible_pass_gpu_ms": 20.883458,
-    "decode_gpu_ms": 3.349292,
-    "effective_bandwidth_gbps": 6.376777,
-    "particle_reversible_transitions_per_sec": 2.995704e+10,
+    "process_rss_mib": 88.687500,
+    "encode_gpu_ms": 2.602000,
+    "reversible_pass_gpu_ms": 20.183125,
+    "decode_gpu_ms": 3.307167,
+    "effective_bandwidth_gbps": 6.598044,
+    "particle_reversible_transitions_per_sec": 3.099652e+10,
     "pass_h_decode_errors": 0,
     "state_uncompute_errors": 0,
     "coord_ieee754_restore_errors": 0,

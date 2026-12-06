@@ -13,7 +13,7 @@ if [[ -z ${OMARCHY_PATH:-} ]]; then
   export OMARCHY_PATH
 fi
 
-SNAP_STORE="${FRAC_SNAPSHOT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/softspace/snapshots}"
+SNAP_STORE="${FRAC_SNAPSHOT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/frac/ren/snapshots}"
 mkdir -p "$SNAP_STORE"
 
 ACTION="${1:-create}"
@@ -23,7 +23,7 @@ fi
 
 case "$ACTION" in
 create)
-  NAME="${1:-omarchy-$(date +%Y%m%d-%H%M%S)}"
+  NAME="${1:-ba-$(date +%Y%m%d-%H%M%S)}"
   OUT="$SNAP_STORE/${NAME%.fracsnap}.fracsnap"
   "$OMARCHY_PATH/bin/frac" snapshot "$OUT"
   ln -sf "$(basename "$OUT")" "$SNAP_STORE/latest.fracsnap"

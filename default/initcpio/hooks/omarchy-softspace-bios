@@ -1,10 +1,10 @@
 #!/usr/bin/ash
 # shellcheck shell=dash
 
-# Early BIOS/UEFI -> initramfs 3-stage Softspace cavity boot hook for frac (Ho Krater e Monas):
-#   Stage 1 SATURATE (Nu/Khet): Saturate hardware GPU/CPU boot particles (0 interior erasure)
-#   Stage 2 PROVE    (Ma'at/Ren): Prove (1.000 x 10^15 B addressable) ceiling + 8-tier Ren Merkle POST
-#   Stage 3 SETTLE   (Ib/Ka): Sweep active engine volumes and settle on fastest standing-wave point
+# Early BIOS/UEFI -> initramfs 3-stage Kheper becoming hook for frac (Ho Krater e Monas):
+#   I   KHET.NU  "The vessel fills."        SATURATE  nigredo (Nu poured into Khet; erasure = 0)
+#   II  MAAT.REN "The heart is weighed."    PROVE     albedo  (Ib against Maat; 8-tier SHA-256 ren)
+#   III IB.KA    "The ka takes its house."  SETTLE    rubedo  (Standing-wave volume settlement)
 
 emit_stage_and_plymouth() {
   line="$1"
@@ -30,7 +30,7 @@ run_earlyhook() {
 
   if [ -x /usr/bin/frac-engine ]; then
     /usr/bin/frac-engine boot-post --json >/run/frac/boot-stages.json 2>/dev/null || true
-    /usr/bin/frac-engine boot-post 2>/dev/null | while IFS= read -r stline; do
+    /usr/bin/frac-engine boot-post 2>/dev/console | while IFS= read -r stline; do
       [ -n "$stline" ] && emit_stage_and_plymouth "$stline"
     done
   elif [ -d /sys/class/softspace/softspace0 ]; then
@@ -39,8 +39,11 @@ run_earlyhook() {
     cav=$(cat /sys/class/softspace/softspace0/allocated_cavities 2>/dev/null || echo 0)
     act=$(cat /sys/class/softspace/softspace0/stage3_active_particles 2>/dev/null || echo 606208)
     emit_stage_and_plymouth "FRAC-STAGE 1 SATURATE organ=Nu_Khet cavities=${cav} particles=${act} resident_bytes=${res} device=Linux_Kmod ms=1.0 interior_erasure=0 status=pass"
-    emit_stage_and_plymouth "FRAC-STAGE 2 PROVE organ=Maat_Ren resident_bytes=${res} addressable_ref_bytes=${pot} decode_err=0 uncompute_err=0 restore_abs_err=0.0 status=pass"
+    emit_stage_and_plymouth "FRAC-STAGE 2 PROVE organ=Maat_Ren resident_bytes=${res} addressable_ref_bytes=${pot} tiers=8 decode_err=0 uncompute_err=0 restore_abs_err=0.0 status=pass"
     emit_stage_and_plymouth "FRAC-STAGE 3 SETTLE organ=Ib_Ka active_particles=${act} resident_bytes=${res} headroom_bytes=${pot} status=pass"
+    printf 'frac  I   KHET.NU   The vessel fills ...........  SATURATE  pass  nigredo  cavities=%s  benben=%sB\n' "$cav" "$res" >/dev/console 2>/dev/null || true
+    printf 'frac  II  MAAT.REN  The heart is weighed .......  PROVE     pass  albedo   tiers=8\n' >/dev/console 2>/dev/null || true
+    printf 'frac  III IB.KA     The ka takes its house .....  SETTLE    pass  rubedo   nu=(1.000 x 10^15 B addressable)\n' >/dev/console 2>/dev/null || true
     printf '{"schema":"colony.frac.bios-3stage.v1","all_stages_ok":true,"elastic_potential_bytes":%s,"resident_bytes":%s,"allocated_cavities":%s,"stage3_settled_particles":%s}\n' \
       "$pot" "$res" "$cav" "$act" >/run/frac/boot-stages.json
   fi

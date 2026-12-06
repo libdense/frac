@@ -1,10 +1,10 @@
 #!/bin/bash
 
 # frac — Ho Krater e Monas: Native Linux for Softspace
-# Bridges Softspace 16x16x16 Skilling Hilbert + Pass H cavities (~10^15 B elastic Nu lattice),
-# 3-Stage BIOS/EFI POST (I KHET / SATURATE -> II MAAT / PROVE -> III KA / SETTLE),
-# RV32IMA Linux 6.5.12, unmodified Linux ELF & legacy Transformer LLM execution,
-# and zero-drift Ba/Akh snapshots sealed under their 8-tier Ren Merkle root.
+# Bridges Softspace 16x16x16 Skilling 3D Hilbert + Pass H nodal cavities,
+# 3-Stage BIOS becoming (I KHET.NU / SATURATE -> II MAAT.REN / PROVE -> III IB.KA / SETTLE),
+# elastic Nu waters (1.000 x 10^15 B addressable) beside measured Benben residency,
+# RV32IMA Linux 6.5.12, unmodified Linux ELF & Transformer execution, and zero-drift Aufhebung.
 
 set -euo pipefail
 
@@ -19,7 +19,8 @@ if [[ -z ${OMARCHY_PATH:-} ]]; then
 fi
 
 ENGINE="$OMARCHY_PATH/frac/build/frac-engine"
-SNAP_STORE="${FRAC_SNAPSHOT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/softspace/snapshots}"
+TUI_FMT="$OMARCHY_PATH/frac/visuals/frac_tui.sh"
+SNAP_STORE="${FRAC_SNAPSHOT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/frac/ren/snapshots}"
 
 ensure_engine() {
   if [[ ! -x $ENGINE ]]; then
@@ -29,21 +30,26 @@ ensure_engine() {
 
 show_help() {
   cat <<'EOF'
-frac — Ho Krater e Monas (Native Linux on Softspace)
+frac — Ho Krater e Monas (Native Linux in the Reversible Vessel)
 
-Usage (canonical command + thematic alias):
-  frac boot [options]          kheper   three-stage becoming; boot Linux 6.5.12 in the krater
-  frac boot-post [--json]      post     standalone 3-stage BIOS/EFI POST (SATURATE/PROVE/SETTLE)
-  frac mem [--json]            nu       resident benben mound vs (1.000 x 10^15 B addressable) nu
-  frac run <elf> [args...]     ka       give an unmodified Linux ELF life inside the vessel
-  frac llm [options]           medu     run unmodified Llama-2 transformer with reversible ba depth
-  frac snapshot [name]         ba       seal a reversible overlay under its ren
-  frac restore [name]          akh      five fail-closed checks; reunite ka and ba with zero drift
-  frac verify [--receipt p]    maat     weigh the ib; write djehuty's record (FRAC-E2E-RECEIPT.json)
-  frac status                  ren      identity of the vessel: lattice, tiers, roots, snapshots
-  frac bench-metal [options]   khet     measure physical pass-h cavity residency on the vessel
-  frac lexicon                 djehuty  display the frac glossary, mathematical & cymatic lineage
-  frac omarchy <command...>             bridge desktop/system commands onto Softspace overlays
+Usage (canonical command + thematic organ alias):
+  frac boot [options]          krater, kheper   three-stage becoming (KHET.NU -> MAAT.REN -> IB.KA); boot Linux 6.5.12
+  frac boot-post [--json]      post             standalone 3-stage BIOS/EFI POST & FRAC-STAGE telemetry
+  frac mem [--json]            nu, khet         measured benben mound vs (1.000 x 10^15 B addressable) nu waters & sheut
+  frac run <elf> [args...]     ib               run an unmodified Linux ELF inside interior bijective sensation (0 erasure)
+  frac llm [options]           nous, medu       run unmodified Llama-2 transformer in the krater with reversible ba depth
+  frac snapshot [name]         ren, ba          seal active ba overlay chain under its 8-tier Fibonacci-spiralled ren
+  frac restore [name]          akh              five fail-closed maat checks; Aufhebung uncompute to zero drift
+  frac bench-metal [options]   ka               measure pass-h vital circulation & CIRCLE011 D_12 standing-wave residency
+  frac verify [--receipt p]    maat             weigh the ib against the feather; write djehuty's record (FRAC-E2E-RECEIPT.json)
+  frac status                  sheut            vessel identity: 16^3 Hilbert lattice, 8 ren tiers, boundary cut, snapshots
+  frac lexicon                 djehuty          display the frac theurgic, alchemical, idealist, mathematical & cymatic glossary
+  frac omarchy <command...>                     bridge desktop/session commands onto reversible ba overlays
+
+Three-Stage BIOS Becoming (Kheper):
+  I   KHET.NU    "The vessel fills."        SATURATE  nigredo  Nu poured into Khet; Pass H cavities fill memory (erasure = 0)
+  II  MAAT.REN   "The heart is weighed."    PROVE     albedo   Ib against Maat: bijection POST, 8-tier SHA-256 ren, 0.0 drift
+  III IB.KA      "The ka takes its house."  SETTLE    rubedo   Standing-wave sweep; Ka settles in fastest live cavity volume
 EOF
 }
 
@@ -59,27 +65,31 @@ case "$SUBCMD" in
 --help | -h | help)
   show_help
   ;;
-boot | kheper | krater)
+boot | krater | kheper)
   ensure_engine
   exec "$ENGINE" boot "$@"
   ;;
 boot-post | post)
   ensure_engine
-  exec "$ENGINE" boot-post "$@"
+  if [[ -x $TUI_FMT && " $* " != *" --json "* && -t 1 ]]; then
+    "$ENGINE" boot-post "$@" | "$TUI_FMT"
+  else
+    exec "$ENGINE" boot-post "$@"
+  fi
   ;;
-mem | nu)
+mem | nu | khet | benben)
   ensure_engine
   exec "$ENGINE" mem "$@"
   ;;
-run | ka | ib)
+run | ib)
   ensure_engine
   exec "$ENGINE" run "$@"
   ;;
-llm | medu | nous)
+llm | nous | medu)
   ensure_engine
   exec "$ENGINE" llm "$@"
   ;;
-snapshot | ba)
+snapshot | ren | ba)
   ensure_engine
   mkdir -p "$SNAP_STORE"
   target="${1:-latest}"
@@ -107,19 +117,19 @@ restore | akh)
   fi
   exec "$ENGINE" restore "$snap_file" "$@"
   ;;
+bench-metal | ka)
+  ensure_engine
+  exec "$ENGINE" bench-metal "$@"
+  ;;
 verify | maat)
   ensure_engine
   exec "$ENGINE" verify "$@"
-  ;;
-bench-metal | khet)
-  ensure_engine
-  exec "$ENGINE" bench-metal "$@"
   ;;
 lexicon | djehuty | organs)
   ensure_engine
   exec "$ENGINE" lexicon
   ;;
-status | ren)
+status | sheut)
   mkdir -p "$SNAP_STORE"
   snap_count=0
   for f in "$SNAP_STORE"/*.fracsnap; do
@@ -129,7 +139,7 @@ status | ren)
   if [[ -e /dev/softspace0 ]]; then
     kmod_loaded="true"
   fi
-  printf '{"distro":"frac","codename":"Ho Krater e Monas","base":"omarchy","softspace_spec":"draft-lmtlssss-softspace-00","hilbert_lattice":"16x16x16","elastic_potential_bytes":1000000000000000,"addressable_reference_label":"(1.000 x 10^15 B addressable)","merkle_tiers":[100,94,42,33,23,18,7,1],"bios_boot_stages":["SATURATE","PROVE","SETTLE"],"kernel_device_present":%s,"saved_snapshots":%d,"snapshot_store":"%s"}\n' \
+  printf '{"distro":"frac","codename":"Ho Krater e Monas","lineage":"Aquarius-1.9.0-CIRCLE011","base":"omarchy","softspace_spec":"draft-lmtlssss-softspace-00","hilbert_lattice":"16x16x16","zeckendorf_4096":[2584,987,377,144,3,1],"elastic_potential_bytes":1000000000000000,"addressable_reference_label":"(1.000 x 10^15 B addressable)","merkle_tiers":[100,94,42,33,23,18,7,1],"bios_boot_stages":["SATURATE","PROVE","SETTLE"],"bios_stage_plates":["KHET.NU","MAAT.REN","IB.KA"],"kernel_device_present":%s,"saved_snapshots":%d,"snapshot_store":"%s"}\n' \
     "$kmod_loaded" "$snap_count" "$SNAP_STORE"
   ;;
 omarchy)
@@ -142,7 +152,7 @@ omarchy)
     [[ $# -gt 0 ]] && shift
     case "$action" in
     create)
-      name="${1:-frac-$(date +%Y%m%d-%H%M%S)}"
+      name="${1:-ba-$(date +%Y%m%d-%H%M%S)}"
       exec "$OMARCHY_PATH/bin/frac-omarchy-snapshot" create "$name"
       ;;
     restore)

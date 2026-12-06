@@ -527,7 +527,7 @@ static void mmio_write(Rv32CpuState& s, SoftspaceBoundaryDevices& dev,
                         bm.all_stages_ok ? "pass" : "fail");
                     std::fflush(stdout);
                     std::fprintf(stderr,
-                        "frac  I   KHET   the vessel fills ..........  SATURATE  %s  cavities=%u  benben=%lluB\n",
+                        "frac  I   KHET.NU   The vessel fills ...........  SATURATE  %s  nigredo  cavities=%u  benben=%lluB\n",
                         bm.all_stages_ok ? "pass" : "fail",
                         bm.stage1_saturated_cavities,
                         static_cast<unsigned long long>(sat_bytes));
@@ -553,7 +553,7 @@ static void mmio_write(Rv32CpuState& s, SoftspaceBoundaryDevices& dev,
                         bm.stage2_max_capacity_proven ? "pass" : "fail");
                     std::fflush(stdout);
                     std::fprintf(stderr,
-                        "frac  II  MAAT   the heart is weighed ......  PROVE     %s  ren=%s  tiers=8\n",
+                        "frac  II  MAAT.REN  The heart is weighed .......  PROVE     %s  albedo   ren=%s  tiers=8\n",
                         bm.stage2_max_capacity_proven ? "pass" : "fail",
                         rshort.c_str());
                 }
@@ -574,7 +574,7 @@ static void mmio_write(Rv32CpuState& s, SoftspaceBoundaryDevices& dev,
                         bm.all_stages_ok ? "pass" : "fail");
                     std::fflush(stdout);
                     std::fprintf(stderr,
-                        "frac  III KA     the ka takes its house ....  SETTLE    %s  gbps=%.2f  nu=(1.000 x 10^15 B addressable)\n",
+                        "frac  III IB.KA     The ka takes its house .....  SETTLE    %s  rubedo   gbps=%.2f  nu=(1.000 x 10^15 B addressable)\n",
                         bm.all_stages_ok ? "pass" : "fail",
                         bm.stage3_settled_gbps);
                 }
