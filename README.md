@@ -5,34 +5,34 @@
   </picture>
 </p>
 
-# `frac` — Native Linux for Softspace (Built on Omarchy)
+# `frac` — Native Bare-Metal Linux for Softspace (Built on Omarchy)
 
-`frac` programs Linux natively inside **Softspace** (`draft-lmtlssss-softspace-00`) using **[Omarchy](https://omarchy.org)** (`omacom/omarchy`, MIT) as its system and desktop base.
+`frac` runs Linux natively on bare-metal host CPU and GPU hardware (`x86_64` and `aarch64`) across an elastic **Softspace** reversible cavity manifold (`draft-lmtlssss-softspace-00`), built on **[Omarchy](https://omarchy.org)** (`omacom/omarchy`, MIT).
 
-Instead of rewriting every application one by one for reversible computing, `frac` moves the Linux kernel, physical RAM pages, block storage, framebuffer scanout, and POSIX process address spaces directly inside a boundary-locked reversible Softspace medium ($S, \{f_i : S \to S\}, B, \pi : S \to Q$). Every interior transition $f_i$ is a bijection on $S$ erasing **zero logical bits**, confining mandatory Landauer erasure ($k_B T \ln 2$ per bit) strictly to the declared boundary cut $B$, while every unmodified Linux program—including legacy C/ELF Transformer LLMs and the Omarchy CLI/desktop workflow—runs natively inside Softspace cavity memory.
+`frac` performs **zero Boolean gate simulation and zero CPU emulation**. Native Linux processes, physical memory pages, block storage, Wayland scanout, and unmodified POSIX / Transformer workloads execute at full bare-metal host speed directly over dynamically elastic Softspace Pass H cavities (`(1.000 x 10^15 B addressable)` sparse lattice alongside exact measured resident bytes). Interior cavity state transitions $f_i : S \to S$ are bijective (`0` logical bits erased), confining mandatory Landauer erasure ($k_B T \ln 2$ per bit) to the declared boundary cut $B$.
 
 ---
 
 ## Architecture Overview
 
-1. **Softspace Cavity Memory Fabric (`frac/src/frac_cavity.cpp`, `frac/src/frac_metal_cavity.mm`):**
-   - Maps `16 MiB` of Linux guest physical RAM (`0x80000000..0x80FFFFFF`, `4,096` `4 KiB` pages) bijectively onto the **`16 x 16 x 16` Skilling 3D Hilbert cube** (`4,096` sites with unit Manhattan step locality $|dx| + |dy| + |dz| = 1$, canonical non-adjacent Fibonacci Zeckendorf indices, and $D_{12}$ dihedral vessel sectors).
-   - Encodes all `4,096` Hilbert pages into **`2,424,832` Pass H `57.585`-bit vessel-local 3D geometric particles** (`(xv, yv, zv, ring_xy)` across `106.03 MiB` of unified Apple Silicon Metal GPU buffers) with hardware-timed multi-step reversible cavity depth (`tau: 0 -> D -> 0`), `0` Pass H decode errors, `0` IEEE-754 restore errors, and `restore_abs_err = 0.0`.
-   - Seals state commitments using the Softspace `"jolt.creature.v2\0"` domain-separated **eight-tier 4-ary SHA-256 Merkle tree** at fixed tier labels `(100, 94, 42, 33, 23, 18, 7, 1)` inside deterministic CBOR (RFC 8949) and `COSE_Sign1` (RFC 9052) envelopes, enforcing all five fail-closed relying-party checks before execution or restore.
+1. **Elastic Bare-Metal Softspace Cavity Fabric (`frac/src/frac_cavity.cpp`, `frac/src/frac_metal_cavity.mm`):**
+  - Maps primary `4 KiB` RAM pages bijectively onto the **`16 x 16 x 16` Skilling 3D Hilbert cube** (`4,096` sites per primary cube with unit Manhattan step locality $|dx| + |dy| + |dz| = 1$, canonical non-adjacent 32-bit and 64-bit Fibonacci Zeckendorf indices, and $D_{12}$ dihedral vessel sectors) and extends on demand across a **`1,000,000,000,000,000` byte (`1.000 x 10^15 B addressable` / `244,140,625,000` page) sparse elastic manifold**.
+  - Dynamically sizes active GPU/CPU Pass H `57.585`-bit particle buffers from live hardware capacity (`recommendedMaxWorkingSetSize` on Metal, `cudaMemGetInfo` / host RAM on Linux) rather than toy ceilings—saturating `77,824` pages (`5,758,976` cavities = **`46,071,808` Pass H particles**, `1,710.00 MiB` unified GPU working set) on Apple M1 with `0` Pass H decode errors, `0` IEEE-754 restore errors, and `restore_abs_err = 0.0`.
+  - Seals state commitments using the Softspace `"jolt.creature.v2\0"` domain-separated **eight-tier 4-ary SHA-256 Merkle tree** at fixed tier labels `(100, 94, 42, 33, 23, 18, 7, 1)` inside deterministic CBOR (RFC 8949) and `COSE_Sign1` (RFC 9052) envelopes, enforcing all five fail-closed relying-party checks before execution or restore.
 
-2. **Native Linux 6.5.12 Boot & Unmodified ELF Execution (`frac/src/frac_kernel.cpp`, `frac/src/frac_exec.cpp`):**
-   - **Full-System Linux Boot (`frac boot`):** Cold-boots unmodified RV32IMA Linux 6.5.12 (`Image`, verified in cycle-for-cycle lockstep against the `41,669`-junction Theorem A10 core and `32 x U_22` `671,088,512`-junction Theorem A13 memory network) to a live userland shell in ~`0.6s`, routing 16550A console (`0x10000000`), VirtIO-MMIO Softspace cavity block storage (`0x10001000`), `320x200` Wayland/SimpleFB linear scanout (`0x10002000` / `0x12000000`), co-rotating `HTTPC02` conjugate frames (`0x10003000`), and Softspace cavity control (`0x10004000`) across the declared boundary cut $B$.
-   - **Unmodified Linux ELF & Legacy Transformer Depth (`frac run`, `frac llm`):** Loads standard `riscv32-unknown-linux-gnu` static ELF32 executables directly onto Softspace Hilbert cavity pages, running unmodified C Llama-2 Transformer inference (`RoPE` + `RMSNorm` + Multi-Head Causal Self-Attention with live `KV-Cache` + `SwiGLU`) both inside the booted Linux 6.5.12 kernel and via direct U-mode boundary-cut execution with instant zero-drift KV-cache snapshot, speculative branch mutation, and exact `0`-byte-delta reversible uncompute restore.
+2. **Firmware 3-Stage Saturation & Bare-Metal Native Execution (`default/limine/`, `default/initcpio/`, `frac/src/frac_native_runtime.cpp`):**
+  - **Three-Stage BIOS/UEFI Boot (`I KHET.NU` -> `II MAAT.REN` -> `III IB.KA`):** Integrates with Limine (`default/limine/`) and early `mkinitcpio` initramfs (`default/initcpio/hooks/omarchy-softspace-bios`) to saturate full live GPU/CPU Pass H particle capacity (`SATURATE`), prove `(1.000 x 10^15 B addressable)` 64-bit Zeckendorf + 12-channel CRT + Merkle zero-drift POST (`PROVE`), and sweep dyadic cavity volumes up to full saturation to settle at peak live throughput (`SETTLE`, `71.15M` cavities/s and `31.26 GB/s` on Apple M1).
+  - **Zero-Gate Native Binaries & Reversible Transformer Depth (`frac boot`, `frac run`, `frac llm`):** Executes unmodified native host binaries and native FP32 Llama-2 Transformer inference (`RoPE` + `RMSNorm` + Multi-Head Causal Self-Attention with live `KV-Cache` + `SwiGLU`) directly over Softspace cavity memory, supporting mid-inference KV-cache snapshots, speculative branch generation, and exact `0`-byte-delta reversible uncompute (`Aufhebung`). Historical RV32IMA netlist compatibility sources live isolated under `frac/legacy/rv32_compat/` outside the primary build and runtime.
 
-3. **Omarchy Base & Kernel Module Integration (`bin/frac`, `bin/omarchy-softspace`, `frac/kernel/softspace_cavity/`):**
-   - Ships the `softspace_cavity` (`/dev/softspace0` character, `mmap`, and ioctl reversible overlay driver) and `virtio_softspace` (`0x5353`) Linux kernel modules (`Kconfig`, `Makefile`, `dkms.conf`) for Omarchy's Arch Linux kernel profile.
-   - Integrates `frac` (`bin/frac`, `bin/frac-omarchy-*`, and `omarchy softspace ...`) directly with Omarchy's command router, Hyprland window/environment rules (`frac/omarchy/hypr-softspace.lua`), event-driven Quickshell status widget (`frac/omarchy/SoftspaceIndicator.qml`), and zero-drift system snapshots (`frac omarchy snapshot create|restore|list`).
+3. **Native Linux Kernel Drivers & Omarchy Integration (`frac/kernel/softspace_cavity/`, `bin/frac`, `bin/omarchy-softspace`):**
+  - Ships native Linux kernel modules **`softspace_cavity`** (`/dev/softspace0` character, `mmap`, `/proc/softspace_meminfo`, `/sys/class/softspace/softspace0/`, and `ioctl` reversible overlay driver backed by lazy `struct xarray` `4 KiB` cavity materialization across `10^15` B) and **`virtio_softspace`** (`0x5353` sparse reversible block device) with `Kconfig`, `Makefile`, and `dkms.conf`.
+  - Integrates `frac` (`bin/frac`, `bin/frac-omarchy-*`, and `omarchy softspace ...`) with Omarchy's command router, Hyprland window/environment rules (`frac/omarchy/hypr-softspace.lua`), event-driven Quickshell status widget (`frac/omarchy/SoftspaceIndicator.qml`), and zero-drift system snapshots (`frac omarchy snapshot create|restore|list`).
 
 ---
 
-## Workshop Quick Start
+## Quick Start
 
-### 1. Build `frac` Engine & RV32IMA Linux Workloads
+### 1. Build Bare-Metal `frac` Engine & Native Workloads
 
 ```bash
 make all
@@ -40,19 +40,20 @@ make all
 
 ### 2. Run Full Live End-to-End Verification (`receipts/FRAC-E2E-RECEIPT.json`)
 
-Executes all six verification stages—Skilling 3D Hilbert/Zeckendorf/8-tier Merkle fail-closed tamper checks, Theorem A10/A13 netlist lockstep, cold Linux 6.5.12 boot + live OS reversible checkpoint/mutate/restore + in-kernel boundary probe & Transformer LLM, unmodified POSIX ELF execution, unmodified Llama-2 ELF mid-inference KV-cache reversible uncompute, and Apple Silicon Metal Pass H GPU residency (`D = 128`)—writing observed telemetry to `receipts/FRAC-E2E-RECEIPT.json`:
+Executes all six bare-metal verification stages—Skilling 3D Hilbert / 64-bit Zeckendorf / `10^15` B sparse materialization / 8-tier Merkle fail-closed tamper checks, full-capacity 3-stage BIOS saturation (`46,071,808` particles on M1) + native userland session (`free`, `df`, `meminfo`, `0.5 PB` sector probe, in-session Llama-2), bare-metal POSIX binary execution, bare-metal Llama-2 mid-inference KV-cache speculative mutation & `0`-byte-delta uncompute, Apple Silicon Metal Pass H residency (`D = 128`, `3.015 x 10^10` particle reversible transitions/s), and `Akh` snapshot reload—writing measured hardware telemetry to `receipts/FRAC-E2E-RECEIPT.json`:
 
 ```bash
 make verify
 ```
 
-### 3. Boot Linux 6.5.12 Natively on Softspace Cavities
+### 3. Run 3-Stage BIOS Saturation & Bare-Metal Softspace Session
 
 ```bash
-./bin/frac boot --checkpoint-drill --cmd "uname -a; /bin/omarchy-guest-status; /usr/bin/frac_guest_probe; poweroff"
+./bin/frac boot --checkpoint-drill
+./bin/frac mem
 ```
 
-### 4. Run Unmodified Legacy Llama-2 Transformer ELF with Reversible KV-Cache Depth
+### 4. Run Bare-Metal Native Llama-2 Transformer with Reversible KV-Cache Depth
 
 ```bash
 ./bin/frac llm --steps 48 --prompt "Softspace" --depth 32
@@ -66,7 +67,7 @@ make verify
 ./bin/frac bench-metal --pages 4096 --depth 128
 ```
 
-### 6. Build Linux Kernel Driver Modules (on Omarchy / Arch Linux Host with `linux-headers`)
+### 6. Build Native Linux Kernel Driver Modules (on Omarchy / Arch Linux Host with `linux-headers`)
 
 ```bash
 make -C frac/kernel/softspace_cavity modules

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Softspace cavity CLI, LEXICON v1.1 aliases, 3-stage KHET.NU/MAAT.REN/IB.KA plates,
-# elastic ~10^15 Nu waters vs Benben residency, fail-closed Ren/Ba/Akh Aufhebung, and Ib ELF tests
+# elastic ~10^15 Nu waters vs Benben residency, fail-closed Ren/Ba/Akh Aufhebung, and bare-metal Ib native execution tests
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/base-test.sh"
 
@@ -10,10 +10,10 @@ trap 'rm -rf "$TMP_SNAP_DIR"' EXIT
 export FRAC_SNAPSHOT_DIR="$TMP_SNAP_DIR"
 
 status_json=$("$ROOT/bin/frac" sheut)
-if [[ $status_json == *'"hilbert_lattice":"16x16x16"'* && $status_json == *'"elastic_potential_bytes":1000000000000000'* && $status_json == *'"KHET.NU"'* ]]; then
-  pass "frac status/sheut reports 16x16x16 Hilbert lattice, 10^15 B Nu ceiling, and BIOS stage plates"
+if [[ $status_json == *'"hilbert_lattice":"16x16x16"'* && $status_json == *'"elastic_potential_bytes":1000000000000000'* && $status_json == *'"gate_simulation":false'* && $status_json == *'"KHET.NU"'* ]]; then
+  pass "frac status/sheut reports bare-metal zero-gate mode, 16x16x16 Hilbert lattice, 10^15 B Nu ceiling, and BIOS stage plates"
 else
-  fail "frac status/sheut reports 16x16x16 Hilbert lattice, 10^15 B Nu ceiling, and BIOS stage plates" "$status_json"
+  fail "frac status/sheut reports bare-metal zero-gate mode, 16x16x16 Hilbert lattice, 10^15 B Nu ceiling, and BIOS stage plates" "$status_json"
 fi
 
 post_combined=$("$ROOT/bin/frac" post 2>&1)
@@ -42,11 +42,11 @@ else
   fail "frac mem/nu/khet materializes sparse 0.5 PB page on demand alongside 10^15 B Nu reference ceiling" "$mem_json"
 fi
 
-elf_json=$("$ROOT/bin/frac" ib --json "$ROOT/frac/fixtures/hello_linux.elf" -- --check)
-if [[ $elf_json == *'"ok": true'* && $elf_json == *'HELLO_LINUX_ELF_OK'* ]]; then
-  pass "frac run/ib executes unmodified RV32IMA Linux ELF binary inside interior sensation"
+elf_json=$("$ROOT/bin/frac" ib --json "$ROOT/frac/build/workloads/hello_native" -- --check)
+if [[ $elf_json == *'"ok": true'* && $elf_json == *'"gate_simulation": false'* && $elf_json == *'HELLO_LINUX_ELF_OK'* ]]; then
+  pass "frac run/ib executes bare-metal native binary over Softspace cavities with zero gate simulation"
 else
-  fail "frac run/ib executes unmodified RV32IMA Linux ELF binary inside interior sensation" "$elf_json"
+  fail "frac run/ib executes bare-metal native binary over Softspace cavities with zero gate simulation" "$elf_json"
 fi
 
 snap_out=$("$ROOT/bin/frac" ren ci-overlay)

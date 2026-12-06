@@ -1,10 +1,11 @@
 #!/bin/bash
 
-# frac — Ho Krater e Monas: Native Linux for Softspace
+# frac — Ho Krater e Monas: Native Bare-Metal Linux for Softspace
 # Bridges Softspace 16x16x16 Skilling 3D Hilbert + Pass H nodal cavities,
 # 3-Stage BIOS becoming (I KHET.NU / SATURATE -> II MAAT.REN / PROVE -> III IB.KA / SETTLE),
 # elastic Nu waters (1.000 x 10^15 B addressable) beside measured Benben residency,
-# RV32IMA Linux 6.5.12, unmodified Linux ELF & Transformer execution, and zero-drift Aufhebung.
+# native bare-metal host CPU/GPU execution (zero gate simulation, zero CPU emulation),
+# native POSIX & Transformer execution, and zero-drift Aufhebung.
 
 set -euo pipefail
 
@@ -33,11 +34,11 @@ show_help() {
 frac — Ho Krater e Monas (Native Linux in the Reversible Vessel)
 
 Usage (canonical command + thematic organ alias):
-  frac boot [options]          krater, kheper   three-stage becoming (KHET.NU -> MAAT.REN -> IB.KA); boot Linux 6.5.12
+  frac boot [options]          krater, kheper   three-stage becoming (KHET.NU -> MAAT.REN -> IB.KA); bare-metal Softspace session
   frac boot-post [--json]      post             standalone 3-stage BIOS/EFI POST & FRAC-STAGE telemetry
   frac mem [--json]            nu, khet         measured benben mound vs (1.000 x 10^15 B addressable) nu waters & sheut
-  frac run <elf> [args...]     ib               run an unmodified Linux ELF inside interior bijective sensation (0 erasure)
-  frac llm [options]           nous, medu       run unmodified Llama-2 transformer in the krater with reversible ba depth
+  frac run <bin> [args...]     ib               run a native host binary over Softspace cavities (0 gate/CPU simulation)
+  frac llm [options]           nous, medu       run native Llama-2 transformer in the krater with reversible ba depth
   frac snapshot [name]         ren, ba          seal active ba overlay chain under its 8-tier Fibonacci-spiralled ren
   frac restore [name]          akh              five fail-closed maat checks; Aufhebung uncompute to zero drift
   frac bench-metal [options]   ka               measure pass-h vital circulation & CIRCLE011 D_12 standing-wave residency
@@ -139,7 +140,7 @@ status | sheut)
   if [[ -e /dev/softspace0 ]]; then
     kmod_loaded="true"
   fi
-  printf '{"distro":"frac","codename":"Ho Krater e Monas","lineage":"Aquarius-1.9.0-CIRCLE011","base":"omarchy","softspace_spec":"draft-lmtlssss-softspace-00","hilbert_lattice":"16x16x16","zeckendorf_4096":[2584,987,377,144,3,1],"elastic_potential_bytes":1000000000000000,"addressable_reference_label":"(1.000 x 10^15 B addressable)","merkle_tiers":[100,94,42,33,23,18,7,1],"bios_boot_stages":["SATURATE","PROVE","SETTLE"],"bios_stage_plates":["KHET.NU","MAAT.REN","IB.KA"],"kernel_device_present":%s,"saved_snapshots":%d,"snapshot_store":"%s"}\n' \
+  printf '{"distro":"frac","codename":"Ho Krater e Monas","lineage":"Aquarius-1.9.0-CIRCLE011","base":"omarchy","execution_mode":"native_host_bare_metal","gate_simulation":false,"cpu_emulation":false,"softspace_spec":"draft-lmtlssss-softspace-00","hilbert_lattice":"16x16x16","zeckendorf_4096":[2584,987,377,144,3,1],"elastic_potential_bytes":1000000000000000,"addressable_reference_label":"(1.000 x 10^15 B addressable)","merkle_tiers":[100,94,42,33,23,18,7,1],"bios_boot_stages":["SATURATE","PROVE","SETTLE"],"bios_stage_plates":["KHET.NU","MAAT.REN","IB.KA"],"kernel_device_present":%s,"saved_snapshots":%d,"snapshot_store":"%s"}\n' \
     "$kmod_loaded" "$snap_count" "$SNAP_STORE"
   ;;
 omarchy)

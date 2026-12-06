@@ -797,25 +797,49 @@ BiosBootPipelineMetrics run_bios_3stage_boot_pipeline(FracCavityFabric& fabric) 
         if (!psoEncode || !psoDepth || !queue) return out;
 
         // ====================================================================
-        // STAGE 1: Saturate Boot Particles across Unified GPU Memory
+        // STAGE 1: Dynamically Saturate Boot Particles from Live GPU Capacity
         // ====================================================================
-        constexpr uint32_t SAT_PAGES     = 8192u; // 32 MiB payload -> 4,849,664 Pass H particles
-        constexpr uint32_t SAT_PARTICLES = SAT_PAGES * FRAC_PARTICLES_PER_PAGE;
-        const size_t sat_ram_bytes = size_t(SAT_PAGES) * FRAC_PAGE_BYTES;
-        const size_t sat_pt_bytes  = size_t(SAT_PARTICLES) * sizeof(SoftspaceParticleHost);
+        // Per page footprint across (bufSatRam + bufParticles + bufTau0):
+        //   4,096 B + 2 * (592 * 16 B) = 23,040 B/page.
+        // Size dynamically from live `[dev recommendedMaxWorkingSetSize]` and
+        // `[dev maxBufferLength]` with zero hardcoded toy demo ceiling.
+        const uint64_t max_buf_len = static_cast<uint64_t>([dev maxBufferLength]);
+        const uint64_t working_budget = (out.detected_gpu_budget_bytes * 32ull) / 100ull;
+        uint64_t max_pages_by_ws  = working_budget / 23040ull;
+        uint64_t max_pages_by_buf = (max_buf_len * 85ull / 100ull) / (uint64_t(FRAC_PARTICLES_PER_PAGE) * sizeof(SoftspaceParticleHost));
+        uint64_t raw_sat_pages    = std::min(max_pages_by_ws, max_pages_by_buf);
+        uint32_t sat_pages        = static_cast<uint32_t>(std::max<uint64_t>(4096ull, (raw_sat_pages & ~4095ull)));
+        // Ensure 32-bit particle grid index stays strictly below UINT32_MAX
+        const uint32_t max_u32_pages = (0x7FFFFFFFu / FRAC_PARTICLES_PER_PAGE) & ~4095u;
+        if (sat_pages > max_u32_pages) sat_pages = max_u32_pages;
 
-        id<MTLBuffer> bufSatRam    = [dev newBufferWithLength:sat_ram_bytes options:MTLResourceStorageModeShared];
-        id<MTLBuffer> bufParticles = [dev newBufferWithLength:sat_pt_bytes options:MTLResourceStorageModeShared];
-        id<MTLBuffer> bufTau0      = [dev newBufferWithLength:sat_pt_bytes options:MTLResourceStorageModeShared];
+        id<MTLBuffer> bufSatRam    = nil;
+        id<MTLBuffer> bufParticles = nil;
+        id<MTLBuffer> bufTau0      = nil;
+        while (sat_pages >= 4096u) {
+            const size_t try_ram_b = size_t(sat_pages) * FRAC_PAGE_BYTES;
+            const size_t try_pt_b  = size_t(sat_pages) * size_t(FRAC_PARTICLES_PER_PAGE) * sizeof(SoftspaceParticleHost);
+            bufSatRam    = [dev newBufferWithLength:try_ram_b options:MTLResourceStorageModeShared];
+            bufParticles = [dev newBufferWithLength:try_pt_b options:MTLResourceStorageModeShared];
+            bufTau0      = [dev newBufferWithLength:try_pt_b options:MTLResourceStorageModeShared];
+            if (bufSatRam && bufParticles && bufTau0) break;
+            bufSatRam = nil; bufParticles = nil; bufTau0 = nil;
+            sat_pages >>= 1u;
+        }
+        if (!bufSatRam || !bufParticles || !bufTau0) return out;
+
+        const uint32_t sat_particles = sat_pages * FRAC_PARTICLES_PER_PAGE;
         id<MTLBuffer> bufTabTh     = [dev newBufferWithBytes:kPassH_TabThU32 length:sizeof(kPassH_TabThU32) options:MTLResourceStorageModeShared];
         id<MTLBuffer> bufTabPsi    = [dev newBufferWithBytes:kPassH_TabPsiU32 length:sizeof(kPassH_TabPsiU32) options:MTLResourceStorageModeShared];
         id<MTLBuffer> bufCfg       = [dev newBufferWithLength:sizeof(FracMetalConfig) options:MTLResourceStorageModeShared];
         id<MTLBuffer> bufAudit     = [dev newBufferWithLength:sizeof(FracMetalAudit) options:MTLResourceStorageModeShared];
 
-        // Seed Stage 1 boot backing pages from live guest image + deterministic Hilbert seed
+        // Seed Stage 1 boot backing pages across the full saturated Hilbert aperture
         uint8_t* sat_ptr = static_cast<uint8_t*>([bufSatRam contents]);
-        std::memcpy(sat_ptr, fabric.active_ram(), FRAC_RAM_BYTES);
-        std::memcpy(sat_ptr + FRAC_RAM_BYTES, fabric.active_ram(), FRAC_RAM_BYTES);
+        for (size_t off = 0; off < size_t(sat_pages) * FRAC_PAGE_BYTES; off += FRAC_RAM_BYTES) {
+            size_t chunk = std::min<size_t>(FRAC_RAM_BYTES, size_t(sat_pages) * FRAC_PAGE_BYTES - off);
+            std::memcpy(sat_ptr + off, fabric.active_ram(), chunk);
+        }
         float seed_w = 0.026080608368f;
         std::memcpy(sat_ptr + 64u, &seed_w, 4);
         std::memset([bufAudit contents], 0, sizeof(FracMetalAudit));
@@ -826,9 +850,9 @@ BiosBootPipelineMetrics run_bios_3stage_boot_pipeline(FracCavityFabric& fabric) 
         std::memcpy(cfg.scales, kPassH_Scales, sizeof(kPassH_Scales));
         std::memcpy(cfg.v_xring, kPassH_VXRing, sizeof(kPassH_VXRing));
         std::memcpy(cfg.v_yring, kPassH_VYRing, sizeof(kPassH_VYRing));
-        cfg.num_pages = SAT_PAGES;
+        cfg.num_pages = sat_pages;
         cfg.particles_per_page = FRAC_PARTICLES_PER_PAGE;
-        cfg.total_particles = SAT_PARTICLES;
+        cfg.total_particles = sat_particles;
         cfg.depth_D = 8u;
         cfg.in_step_u = 1u;
         cfg.target_page_ord = 0u;
@@ -837,7 +861,7 @@ BiosBootPipelineMetrics run_bios_3stage_boot_pipeline(FracCavityFabric& fabric) 
         std::memcpy([bufCfg contents], &cfg, sizeof(cfg));
 
         MTLSize tgSize = MTLSizeMake(128, 1, 1);
-        MTLSize satGrid = MTLSizeMake(((SAT_PARTICLES + 127u) / 128u) * 128u, 1, 1);
+        MTLSize satGrid = MTLSizeMake(((sat_particles + 127u) / 128u) * 128u, 1, 1);
 
         {
             id<MTLCommandBuffer> cb = [queue commandBuffer];
@@ -855,9 +879,9 @@ BiosBootPipelineMetrics run_bios_3stage_boot_pipeline(FracCavityFabric& fabric) 
             out.stage1_saturate_ms = ([cb GPUEndTime] - [cb GPUStartTime]) * 1000.0;
         }
 
-        out.stage1_saturated_pages = SAT_PAGES;
-        out.stage1_saturated_cavities = SAT_PAGES * 74u;
-        out.stage1_saturated_particles = SAT_PARTICLES;
+        out.stage1_saturated_pages = sat_pages;
+        out.stage1_saturated_cavities = sat_pages * 74u;
+        out.stage1_saturated_particles = sat_particles;
         out.stage1_saturated_mib = double([bufSatRam length] + [bufParticles length] + [bufTau0 length]) / (1024.0 * 1024.0);
         out.stage1_interior_erasure_bits = 0u;
 
@@ -923,10 +947,14 @@ BiosBootPipelineMetrics run_bios_3stage_boot_pipeline(FracCavityFabric& fabric) 
         // ====================================================================
         // STAGE 3: Dynamic Fastest Engine Volume Auto-Settlement Sweep
         // ====================================================================
-        static constexpr uint32_t kCandidatePages[6] = {128u, 256u, 512u, 1024u, 2048u, 4096u};
+        std::vector<uint32_t> candidate_pages;
+        for (uint32_t p = 512u; p < sat_pages; p <<= 1u) {
+            candidate_pages.push_back(p);
+        }
+        candidate_pages.push_back(sat_pages);
         double best_cav_per_sec = -1.0;
 
-        for (uint32_t cand_pages : kCandidatePages) {
+        for (uint32_t cand_pages : candidate_pages) {
             uint32_t cand_pts = cand_pages * FRAC_PARTICLES_PER_PAGE;
             uint32_t cand_cavs = cand_pages * 74u;
             cfg.num_pages = cand_pages;

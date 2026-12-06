@@ -30,8 +30,8 @@ int main(int argc, char **argv) {
     free(buf);
 
     clock_gettime(CLOCK_MONOTONIC, &ts1);
-    printf("HELLO_LINUX_ELF_OK sys=%s node=%s rel=%s arch=%s argc=%d fnv32=0x%08x dt_ns=%d\n",
-           u.sysname, u.nodename, u.release, u.machine, argc, acc,
+    printf("HELLO_LINUX_ELF_OK sys=%s rel=%s arch=%s argc=%d fnv32=0x%08x dt_ns=%d\n",
+           u.sysname, u.release, u.machine, argc, acc,
            (int)(ts1.tv_nsec - ts0.tv_nsec));
     return 0;
 }

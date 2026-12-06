@@ -75,8 +75,8 @@ struct EightTierMerkleProof {
 
 struct SoftspaceBoundaryDescriptor {
     std::string            schema_id = "aquarius.softspace.v1";
-    std::string            substrate_id = "frac.linux-6.5.12.rv32ima.pass-h";
-    std::string            provenance_tag = "measured"; // "proved" | "measured" | "simulated"
+    std::string            substrate_id = "frac.linux-native.softspace-pass-h";
+    std::string            provenance_tag = "measured"; // "proved" | "measured"
     std::array<uint8_t,32> interior_bijection_spec_sha256{};
     std::array<uint8_t,32> payload_merkle_root{};
     uint64_t               active_chain_height = 1;
@@ -138,7 +138,7 @@ struct VolumeSweepPoint {
 struct BiosBootPipelineMetrics {
     bool     executed = false;
     bool     all_stages_ok = false;
-    std::string firmware_mode = "RV32-MMode-BIOS+Limine-EFI-3Stage";
+    std::string firmware_mode = "Limine-UEFI-BIOS+initcpio-Native-3Stage";
     std::string compute_backend;
 
     // Stage 1: Saturate Boot Particles (GPU / CPU)

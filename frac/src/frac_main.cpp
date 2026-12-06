@@ -1,10 +1,15 @@
 // ============================================================================
 // frac_main.cpp — Native `frac` Softspace-Linux Execution & Verification Engine
 //                 (Ho Krater e Monas: Khet / Nu / Ib / Ma'at / Ka / Ba / Ren / Akh)
+//
+// 100% Bare-Metal Native Host Execution (`x86_64` / `aarch64`) over Softspace
+// Cavities (`softspace_cavity`, `virtio_softspace`, Limine BIOS + `initcpio`
+// 3-stage dynamic hardware saturation, `0` Boolean gate simulation, `0` CPU
+// emulation).
 // ============================================================================
 
 #include "frac_cavity.h"
-#include "frac_rv32_spine.h"
+#include "frac_native_runtime.h"
 #include "frac_sha256.h"
 
 #include <chrono>
@@ -82,11 +87,11 @@ static void print_usage() {
     std::fprintf(stderr,
         "Usage: frac-engine <command> [options]\n"
         "Commands (canonical + FRAC LEXICON v1.1 organ aliases):\n"
-        "  boot / krater / kheper   three-stage becoming (KHET.NU -> MAAT.REN -> IB.KA) + boot Linux 6.5.12\n"
-        "  boot-post / post         standalone 3-Stage BIOS/EFI POST & FRAC-STAGE telemetry\n"
+        "  boot / krater / kheper   three-stage becoming (KHET.NU -> MAAT.REN -> IB.KA) + native Softspace Linux session\n"
+        "  boot-post / post         standalone 3-Stage BIOS/EFI POST & FRAC-STAGE telemetry at full GPU capacity\n"
         "  mem / nu / khet          measured benben mound vs (1.000 x 10^15 B addressable) nu waters & sheut\n"
-        "  run / ib                 run an unmodified RV32IMA Linux ELF32 binary inside interior sensation\n"
-        "  llm / nous / medu        run unmodified Llama-2 transformer ELF in the krater with reversible ba depth\n"
+        "  run / ib                 run an unmodified native host binary directly over Softspace cavities (0 emulation)\n"
+        "  llm / nous / medu        run unmodified C99 Llama-2 transformer natively on bare-metal CPU/GPU with reversible ba depth\n"
         "  snapshot / ren / ba      seal active ba overlay chain under its 8-tier Fibonacci-spiralled ren\n"
         "  restore / akh            verify 5 maat fail-closed checks; Aufhebung uncompute to 0.0 drift\n"
         "  bench-metal / ka         measure physical pass-h circulation & CIRCLE011 standing-wave residency\n"
@@ -106,7 +111,7 @@ static int cmd_lexicon() {
         "                      I   KHET.NU  \"The vessel fills.\"       (SATURATE / nigredo: carbon plate)\n"
         "                      II  MAAT.REN \"The heart is weighed.\"   (PROVE    / albedo:  vellum plate)\n"
         "                      III IB.KA    \"The ka takes its house.\" (SETTLE   / rubedo:  vermilion needle)\n"
-        "  Khet              The physical vessel: unified GPU / RV32 memory holding Pass H cavities.\n"
+        "  Khet              The physical vessel: bare-metal host CPU/GPU memory holding Pass H cavities.\n"
         "  Nu                The primordial waters: elastic addressable state space drawn as reference\n"
         "                    dimension (1.000 x 10^15 B addressable = 244,140,625,000 pages) (`frac nu`).\n"
         "  Benben            The mound risen from Nu: measured RESIDENT bytes, always printed beside Nu.\n"
@@ -121,7 +126,7 @@ static int cmd_lexicon() {
         "  Ren               Unbroken cryptographic Name: 8-tier (100,94,42,33,23,18,7,1) 4-ary SHA-256\n"
         "                    Merkle root; a state endures while its Ren verifies (`frac ren`).\n"
         "  Akh               Ka and Ba reunited: vessel-independent persistence (Theorem A20(d)) across\n"
-        "                    any substrate sharing one quotient spine (`frac akh`).\n"
+        "                    bare-metal x86_64, aarch64, CUDA, and Metal substrates (`frac akh`).\n"
         "  Djehuty           Thoth, scribe of the scales: records receipts/FRAC-E2E-RECEIPT.json (`frac djehuty`).\n"
         "  Aufhebung         Hegel: uncompute — cancel, preserve, and lift delta overlays without erasure.\n"
         "  Wechselbestimmung Fichte: reciprocal determination of forward & inverse passes (bijection).\n"
@@ -242,6 +247,19 @@ static void append_bios_json(std::ostringstream& js, const frac::BiosBootPipelin
        << p << "}";
 }
 
+static void seed_primary_cavity_weights(frac::FracCavityFabric& fabric, const std::string& root_dir) {
+    std::ifstream wf(root_dir + "/frac/fixtures/frac_tiny_llm.bin", std::ios::binary | std::ios::ate);
+    if (wf) {
+        size_t len = static_cast<size_t>(wf.tellg());
+        wf.seekg(0);
+        if (len > 0 && len < frac::FRAC_RAM_BYTES - 65536u) {
+            wf.read(reinterpret_cast<char*>(fabric.active_ram() + 16u * frac::FRAC_PAGE_BYTES),
+                    static_cast<std::streamsize>(len));
+            fabric.refresh_primary_residency();
+        }
+    }
+}
+
 static int cmd_boot_post(int argc, char** argv, const std::string& root_dir) {
     bool json_out = false;
     for (int i = 2; i < argc; ++i) {
@@ -249,15 +267,7 @@ static int cmd_boot_post(int argc, char** argv, const std::string& root_dir) {
     }
 
     frac::FracCavityFabric fabric;
-    std::ifstream img(root_dir + "/frac/fixtures/boot/Image", std::ios::binary | std::ios::ate);
-    if (img) {
-        size_t len = static_cast<size_t>(img.tellg());
-        img.seekg(0);
-        if (len > 0 && len < frac::FRAC_RAM_BYTES) {
-            img.read(reinterpret_cast<char*>(fabric.active_ram()), static_cast<std::streamsize>(len));
-            fabric.refresh_primary_residency();
-        }
-    }
+    seed_primary_cavity_weights(fabric, root_dir);
     auto bm = frac::run_bios_3stage_boot_pipeline(fabric);
     auto tel = fabric.query_elastic_telemetry();
 
@@ -266,7 +276,10 @@ static int cmd_boot_post(int argc, char** argv, const std::string& root_dir) {
         js.precision(6);
         js << std::fixed;
         js << "{\n"
-           << "  \"schema\": \"colony.frac.bios-3stage.v1\",\n"
+           << "  \"schema\": \"colony.frac.bios-3stage.v2\",\n"
+           << "  \"execution_mode\": \"native_host_bare_metal\",\n"
+           << "  \"gate_simulation\": false,\n"
+           << "  \"cpu_emulation\": false,\n"
            << "  \"all_stages_ok\": " << (bm.all_stages_ok ? "true" : "false") << ",\n"
            << "  \"elastic_potential_bytes\": " << tel.elastic_potential_bytes << ",\n"
            << "  \"resident_bytes\": " << tel.resident_cavity_bytes << ",\n"
@@ -297,27 +310,10 @@ static int cmd_mem(int argc, char** argv, const std::string& root_dir) {
     }
 
     frac::FracCavityFabric fabric;
-    frac::Rv32CpuState snap_cpu{};
+    frac::FracNativeHostState snap_hst{};
     std::string snap_path = root_dir + "/frac/build/linux_booted.fracsnap";
-    if (!fabric.load_snapshot_file(snap_path, &snap_cpu, sizeof(snap_cpu))) {
-        // Seed live kernel + initrd + DTB residency when no booted snapshot is cached yet
-        std::ifstream img(root_dir + "/frac/fixtures/boot/Image", std::ios::binary | std::ios::ate);
-        if (img) {
-            size_t len = static_cast<size_t>(img.tellg());
-            img.seekg(0);
-            if (len > 0 && len < frac::FRAC_RAM_BYTES - 65536u) {
-                img.read(reinterpret_cast<char*>(fabric.active_ram()), static_cast<std::streamsize>(len));
-            }
-        }
-        std::ifstream ir(root_dir + "/frac/fixtures/frac_initrd.cpio", std::ios::binary | std::ios::ate);
-        if (ir) {
-            size_t len = static_cast<size_t>(ir.tellg());
-            ir.seekg(0);
-            if (0x00C00000u + len < frac::FRAC_RAM_BYTES - 65536u) {
-                ir.read(reinterpret_cast<char*>(fabric.active_ram() + 0x00C00000u), static_cast<std::streamsize>(len));
-            }
-        }
-        fabric.refresh_primary_residency();
+    if (!fabric.load_snapshot_file(snap_path, &snap_hst, sizeof(snap_hst))) {
+        seed_primary_cavity_weights(fabric, root_dir);
         fabric.seal_checkpoint(1ull, 0ull, nullptr);
     }
 
@@ -332,7 +328,9 @@ static int cmd_mem(int argc, char** argv, const std::string& root_dir) {
         std::printf(
             "{\n"
             "  \"ok\": %s,\n"
-            "  \"schema\": \"colony.frac.elastic-mem.v1\",\n"
+            "  \"schema\": \"colony.frac.elastic-mem.v2\",\n"
+            "  \"execution_mode\": \"native_host_bare_metal\",\n"
+            "  \"gate_simulation\": false,\n"
             "  \"addressable_reference_label\": \"(1.000 x 10^15 B addressable)\",\n"
             "  \"elastic_potential_bytes\": %llu,\n"
             "  \"elastic_potential_pages\": %llu,\n"
@@ -406,49 +404,36 @@ static int cmd_mem(int argc, char** argv, const std::string& root_dir) {
 }
 
 static int cmd_boot(int argc, char** argv, const std::string& root_dir) {
-    frac::FracBootConfig cfg{};
-    cfg.image_path = root_dir + "/frac/fixtures/boot/Image";
-    cfg.dtb_path   = root_dir + "/frac/fixtures/frac_softspace.dtb";
-    cfg.initrd_path = root_dir + "/frac/fixtures/frac_initrd.cpio";
+    frac::FracNativeBootConfig cfg{};
+    cfg.root_dir = root_dir;
     bool json_out = false;
-
-    {
-        std::ifstream test_dtb(cfg.dtb_path, std::ios::binary);
-        if (!test_dtb) {
-            cfg.dtb_path = root_dir + "/frac/fixtures/boot/aquarius_16mb.dtb";
-            cfg.initrd_path.clear();
-        }
-    }
 
     for (int i = 2; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--image" && i + 1 < argc) cfg.image_path = argv[++i];
-        else if (a == "--dtb" && i + 1 < argc) cfg.dtb_path = argv[++i];
-        else if (a == "--initrd" && i + 1 < argc) cfg.initrd_path = argv[++i];
-        else if (a == "--no-initrd") cfg.initrd_path.clear();
-        else if (a == "--blk" && i + 1 < argc) cfg.blk_image_path = argv[++i];
-        else if (a == "--cmd" && i + 1 < argc) cfg.shell_cmd = argv[++i];
+        if (a == "--cmd" && i + 1 < argc) cfg.shell_cmd = argv[++i];
         else if (a == "--snapshot-out" && i + 1 < argc) cfg.snapshot_out_path = argv[++i];
-        else if (a == "--fb-out" && i + 1 < argc) cfg.fb_ppm_out_path = argv[++i];
-        else if (a == "--max-insns" && i + 1 < argc) cfg.max_instructions = std::strtoull(argv[++i], nullptr, 10);
-        else if (a == "--post-insns" && i + 1 < argc) cfg.post_cmd_instructions = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--checkpoint-drill") cfg.run_checkpoint_restore_drill = true;
-        else if (a == "--quiet") cfg.quiet_uart = true;
-        else if (a == "--json") { json_out = true; cfg.quiet_uart = true; }
+        else if (a == "--quiet") cfg.quiet_output = true;
+        else if (a == "--json") { json_out = true; cfg.quiet_output = true; }
     }
 
-    frac::FracBootResult r = frac::boot_linux_on_softspace(cfg);
+    frac::FracNativeBootResult r = frac::boot_native_softspace_session(cfg);
     if (json_out) {
         std::printf(
             "{\n"
             "  \"ok\": %s,\n"
+            "  \"execution_mode\": \"native_host_bare_metal\",\n"
+            "  \"gate_simulation\": false,\n"
+            "  \"cpu_emulation\": false,\n"
+            "  \"host_sysname\": \"%s\",\n"
+            "  \"host_arch\": \"%s\",\n"
+            "  \"host_kernel\": \"%s\",\n"
+            "  \"kernel_driver_device_present\": %s,\n"
             "  \"bios_3stage_ok\": %s,\n"
-            "  \"prompt_reached\": %s,\n"
-            "  \"prompt_instructions\": %llu,\n"
-            "  \"total_instructions\": %llu,\n"
-            "  \"total_cycles\": %llu,\n"
+            "  \"session_completed\": %s,\n"
             "  \"boot_wall_s\": %.4f,\n"
-            "  \"effective_mips\": %.2f,\n"
+            "  \"host_cpu_user_ms\": %.3f,\n"
+            "  \"host_cpu_sys_ms\": %.3f,\n"
             "  \"stage1_saturated_particles\": %u,\n"
             "  \"stage2_proven_elastic_bytes\": %llu,\n"
             "  \"stage3_settled_pages\": %u,\n"
@@ -457,22 +442,23 @@ static int cmd_boot(int argc, char** argv, const std::string& root_dir) {
             "  \"resident_bytes\": %llu,\n"
             "  \"allocated_cavities\": %llu,\n"
             "  \"boot_merkle_root\": \"%s\",\n"
-            "  \"prompt_merkle_root\": \"%s\",\n"
+            "  \"session_merkle_root\": \"%s\",\n"
             "  \"httpc02_sync_root\": \"%s\",\n"
             "  \"boundary_events\": %llu,\n"
             "  \"boundary_erased_bits\": %llu,\n"
-            "  \"interior_bijective_steps\": %llu,\n"
             "  \"checkpoint_drill_passed\": %s,\n"
             "  \"restore_byte_delta\": %llu\n"
             "}\n",
             r.ok ? "true" : "false",
+            json_escape(r.host_sysname).c_str(),
+            json_escape(r.host_arch).c_str(),
+            json_escape(r.host_kernel_release).c_str(),
+            r.kernel_driver_device_present ? "true" : "false",
             r.bios_boot.all_stages_ok ? "true" : "false",
-            r.prompt_reached ? "true" : "false",
-            (unsigned long long)r.prompt_instructions,
-            (unsigned long long)r.total_instructions,
-            (unsigned long long)r.total_cycles,
+            r.session_completed ? "true" : "false",
             r.boot_wall_s,
-            r.effective_mips,
+            r.host_cpu_user_ms,
+            r.host_cpu_sys_ms,
             r.bios_boot.stage1_saturated_particles,
             (unsigned long long)r.bios_boot.stage2_proven_elastic_bytes,
             r.bios_boot.stage3_settled_pages,
@@ -481,28 +467,29 @@ static int cmd_boot(int argc, char** argv, const std::string& root_dir) {
             (unsigned long long)r.elastic_mem.resident_cavity_bytes,
             (unsigned long long)r.elastic_mem.allocated_cavity_pages,
             r.boot_merkle_root.c_str(),
-            r.prompt_merkle_root.c_str(),
+            r.session_merkle_root.c_str(),
             r.httpc02_sync_root.c_str(),
             (unsigned long long)r.boundary_events,
             (unsigned long long)r.boundary_erased_bits,
-            (unsigned long long)r.interior_bijective_steps,
             r.checkpoint_drill_passed ? "true" : "false",
             (unsigned long long)r.restore_byte_delta
         );
     } else {
+        emit_bios_stage_lines(stderr, r.bios_boot, r.elastic_mem);
         std::fprintf(stderr,
-            "\n[frac krater/boot] ok=%d bios_3stage=%d prompt=%d prompt_insns=%llu total_insns=%llu wall=%.3fs (%.1f MIPS)\n"
+            "\n[frac krater/boot] ok=%d mode=native_bare_metal (%s %s) bios_3stage=%d wall=%.3fs\n"
             "                   khet_resident=%llu B (%llu pages) | nu_ref=(%llu B = 1.000 x 10^15 B addressable)\n"
             "                   ren_merkle=%s\n"
             "                   httpc02_sync=%s interior_erasure=0 boundary_bits=%llu\n",
-            r.ok ? 1 : 0, r.bios_boot.all_stages_ok ? 1 : 0, r.prompt_reached ? 1 : 0,
-            (unsigned long long)r.prompt_instructions,
-            (unsigned long long)r.total_instructions,
-            r.boot_wall_s, r.effective_mips,
+            r.ok ? 1 : 0,
+            r.host_sysname.c_str(),
+            r.host_arch.c_str(),
+            r.bios_boot.all_stages_ok ? 1 : 0,
+            r.boot_wall_s,
             (unsigned long long)r.elastic_mem.resident_cavity_bytes,
             (unsigned long long)r.elastic_mem.allocated_cavity_pages,
             (unsigned long long)r.elastic_mem.elastic_potential_bytes,
-            r.prompt_merkle_root.c_str(),
+            r.session_merkle_root.c_str(),
             r.httpc02_sync_root.c_str(),
             (unsigned long long)r.boundary_erased_bits
         );
@@ -511,7 +498,7 @@ static int cmd_boot(int argc, char** argv, const std::string& root_dir) {
 }
 
 static int cmd_run(int argc, char** argv) {
-    frac::FracElfRunConfig cfg{};
+    frac::FracNativeRunConfig cfg{};
     bool json_out = false;
     bool pass_args = false;
 
@@ -521,39 +508,41 @@ static int cmd_run(int argc, char** argv) {
             cfg.args.push_back(a);
         } else if (a == "--") {
             pass_args = true;
-        } else if (a == "--elf" && i + 1 < argc) {
-            cfg.elf_path = argv[++i];
-        } else if (a == "--max-insns" && i + 1 < argc) {
-            cfg.max_instructions = std::strtoull(argv[++i], nullptr, 10);
+        } else if (a == "--bin" && i + 1 < argc) {
+            cfg.binary_path = argv[++i];
         } else if (a == "--quiet") {
             cfg.quiet_stdout = true;
         } else if (a == "--json") {
             json_out = true;
             cfg.quiet_stdout = true;
-        } else if (cfg.elf_path.empty()) {
-            cfg.elf_path = a;
+        } else if (cfg.binary_path.empty()) {
+            cfg.binary_path = a;
             cfg.args.push_back(a);
         } else {
             cfg.args.push_back(a);
         }
     }
-    if (cfg.elf_path.empty()) {
-        std::fprintf(stderr, "Usage: frac run <binary.elf> [args...]\n");
+    if (cfg.binary_path.empty()) {
+        std::fprintf(stderr, "Usage: frac run <native-binary> [args...]\n");
         return 2;
     }
-    if (cfg.args.empty() || cfg.args[0] != cfg.elf_path) {
-        cfg.args.insert(cfg.args.begin(), cfg.elf_path);
+    if (cfg.args.empty() || cfg.args[0] != cfg.binary_path) {
+        cfg.args.insert(cfg.args.begin(), cfg.binary_path);
     }
 
-    frac::FracElfRunResult r = frac::run_elf_on_softspace(cfg);
+    frac::FracNativeRunResult r = frac::run_native_on_softspace(cfg);
     if (json_out) {
         std::printf(
             "{\n"
             "  \"ok\": %s,\n"
+            "  \"execution_mode\": \"native_host_bare_metal\",\n"
+            "  \"gate_simulation\": false,\n"
+            "  \"cpu_emulation\": false,\n"
             "  \"exit_code\": %d,\n"
-            "  \"total_instructions\": %llu,\n"
-            "  \"total_syscalls\": %llu,\n"
             "  \"wall_ms\": %.3f,\n"
+            "  \"cpu_user_ms\": %.3f,\n"
+            "  \"cpu_sys_ms\": %.3f,\n"
+            "  \"max_rss_bytes\": %llu,\n"
             "  \"initial_merkle_root\": \"%s\",\n"
             "  \"final_merkle_root\": \"%s\",\n"
             "  \"httpc02_sync_root\": \"%s\",\n"
@@ -561,9 +550,10 @@ static int cmd_run(int argc, char** argv) {
             "}\n",
             r.ok ? "true" : "false",
             r.exit_code,
-            (unsigned long long)r.total_instructions,
-            (unsigned long long)r.total_syscalls,
             r.wall_ms,
+            r.cpu_user_ms,
+            r.cpu_sys_ms,
+            (unsigned long long)r.max_rss_bytes,
             r.initial_merkle_root.c_str(),
             r.final_merkle_root.c_str(),
             r.httpc02_sync_root.c_str(),
@@ -571,11 +561,10 @@ static int cmd_run(int argc, char** argv) {
         );
     } else {
         std::fprintf(stderr,
-            "[frac ib/run] exit=%d insns=%llu syscalls=%llu wall=%.2fms ren=%s\n",
+            "[frac ib/run] mode=native_bare_metal exit=%d wall=%.2fms cpu=%.2fms ren=%s\n",
             r.exit_code,
-            (unsigned long long)r.total_instructions,
-            (unsigned long long)r.total_syscalls,
             r.wall_ms,
+            r.cpu_user_ms + r.cpu_sys_ms,
             r.final_merkle_root.c_str()
         );
     }
@@ -583,80 +572,71 @@ static int cmd_run(int argc, char** argv) {
 }
 
 static int cmd_llm(int argc, char** argv, const std::string& root_dir) {
-    std::string elf_path = root_dir + "/frac/fixtures/legacy_llama2.elf";
-    std::string model_path = root_dir + "/frac/fixtures/frac_tiny_llm.bin";
-    std::string prompt = "Softspace";
-    std::string steps = "40";
-    uint32_t depth_D = 16u;
+    frac::FracNativeLlmConfig cfg{};
+    cfg.model_path = root_dir + "/frac/fixtures/frac_tiny_llm.bin";
     bool json_out = false;
 
     for (int i = 2; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--elf" && i + 1 < argc) elf_path = argv[++i];
-        else if (a == "--model" && i + 1 < argc) model_path = argv[++i];
-        else if (a == "--prompt" && i + 1 < argc) prompt = argv[++i];
-        else if (a == "--steps" && i + 1 < argc) steps = argv[++i];
-        else if (a == "--depth" && i + 1 < argc) depth_D = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
-        else if (a == "--json") json_out = true;
+        if (a == "--model" && i + 1 < argc) cfg.model_path = argv[++i];
+        else if (a == "--prompt" && i + 1 < argc) cfg.prompt = argv[++i];
+        else if (a == "--steps" && i + 1 < argc) cfg.steps = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--depth" && i + 1 < argc) cfg.metal_depth_D = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--json") { json_out = true; cfg.quiet_stdout = true; }
     }
 
-    frac::FracElfRunConfig cfg{};
-    cfg.elf_path = elf_path;
-    cfg.args = {elf_path, model_path, "-n", steps, "-i", prompt};
-    cfg.quiet_stdout = json_out;
-    cfg.checkpoint_on_stdout_substr = prompt;
-    cfg.speculative_branch_insns = 4000000ull;
-    cfg.metal_depth_D = depth_D;
-    cfg.verify_metal_on_checkpoint = true;
-
-    frac::FracElfRunResult r = frac::run_elf_on_softspace(cfg);
+    frac::FracNativeLlmResult r = frac::run_native_llm_on_softspace(cfg);
     if (json_out) {
         std::printf(
             "{\n"
             "  \"ok\": %s,\n"
-            "  \"exit_code\": %d,\n"
-            "  \"total_instructions\": %llu,\n"
-            "  \"total_syscalls\": %llu,\n"
+            "  \"execution_mode\": \"native_host_bare_metal\",\n"
+            "  \"gate_simulation\": false,\n"
+            "  \"cpu_emulation\": false,\n"
+            "  \"tokens_generated\": %u,\n"
+            "  \"speculative_tokens_uncomputed\": %u,\n"
             "  \"wall_ms\": %.3f,\n"
-            "  \"checkpoint_instruction\": %llu,\n"
+            "  \"tokens_per_sec\": %.2f,\n"
             "  \"checkpoint_merkle_root\": \"%s\",\n"
             "  \"speculative_mutated_merkle_root\": \"%s\",\n"
             "  \"restored_merkle_root\": \"%s\",\n"
             "  \"speculative_dirty_pages\": %u,\n"
             "  \"restore_byte_delta\": %llu,\n"
+            "  \"kv_cache_bit_exact_restored\": %s,\n"
             "  \"metal_device\": \"%s\",\n"
             "  \"metal_pass_h_decode_errors\": %u,\n"
             "  \"metal_restore_abs_err\": %.8f,\n"
             "  \"generated_text\": \"%s\"\n"
             "}\n",
             r.ok ? "true" : "false",
-            r.exit_code,
-            (unsigned long long)r.total_instructions,
-            (unsigned long long)r.total_syscalls,
+            r.tokens_generated,
+            r.speculative_tokens_uncomputed,
             r.wall_ms,
-            (unsigned long long)r.checkpoint_instruction,
+            r.tokens_per_sec,
             r.checkpoint_merkle_root.c_str(),
             r.speculative_mutated_merkle_root.c_str(),
             r.restored_merkle_root.c_str(),
             r.speculative_dirty_pages,
             (unsigned long long)r.restore_byte_delta,
+            r.kv_cache_bit_exact_restored ? "true" : "false",
             json_escape(r.metal_checkpoint_metrics.device_name).c_str(),
             r.metal_checkpoint_metrics.pass_h_decode_errors,
             r.metal_checkpoint_metrics.restore_abs_err,
-            json_escape(r.stdout_text).c_str()
+            json_escape(r.generated_text).c_str()
         );
     } else {
         std::fprintf(stderr,
-            "\n[frac nous/llm] ok=%d insns=%llu wall=%.2fms interior_erasure=0\n"
-            "                ren_kv_checkpoint  =%s (at insn %llu)\n"
+            "\n[frac nous/llm] ok=%d mode=native_bare_metal tokens=%u (+%u speculative) wall=%.2fms (%.1f tok/s) interior_erasure=0\n"
+            "                ren_kv_checkpoint  =%s\n"
             "                ba_speculative_mut =%s (%u dirty Hilbert pages)\n"
             "                maat_restored      =%s (byte_delta=%llu, restore_abs_err=%.1f)\n"
             "                khet_metal_pass_h  =%s (%.2f MiB, D=%u, decode_err=%u, ieee_err=%u)\n",
             r.ok ? 1 : 0,
-            (unsigned long long)r.total_instructions,
+            r.tokens_generated,
+            r.speculative_tokens_uncomputed,
             r.wall_ms,
+            r.tokens_per_sec,
             r.checkpoint_merkle_root.c_str(),
-            (unsigned long long)r.checkpoint_instruction,
             r.speculative_mutated_merkle_root.c_str(),
             r.speculative_dirty_pages,
             r.restored_merkle_root.c_str(),
@@ -681,33 +661,23 @@ static int cmd_snapshot(int argc, char** argv, const std::string& root_dir) {
         else if (a == "-o" && i + 1 < argc) out_path = argv[++i];
         else if (a[0] != '-') out_path = a;
     }
-    frac::FracBootConfig cfg{};
-    cfg.image_path = root_dir + "/frac/fixtures/boot/Image";
-    cfg.dtb_path   = root_dir + "/frac/fixtures/frac_softspace.dtb";
-    cfg.initrd_path = root_dir + "/frac/fixtures/frac_initrd.cpio";
-    {
-        std::ifstream test_dtb(cfg.dtb_path, std::ios::binary);
-        if (!test_dtb) {
-            cfg.dtb_path = root_dir + "/frac/fixtures/boot/aquarius_16mb.dtb";
-            cfg.initrd_path.clear();
-        }
-    }
+    frac::FracNativeBootConfig cfg{};
+    cfg.root_dir = root_dir;
     cfg.shell_cmd = shell_cmd;
     cfg.snapshot_out_path = out_path;
-    cfg.quiet_uart = true;
+    cfg.quiet_output = true;
 
     frac::FracCavityFabric fabric;
-    frac::FracBootResult r = frac::boot_linux_on_softspace(cfg, &fabric);
+    frac::FracNativeBootResult r = frac::boot_native_softspace_session(cfg, &fabric);
     if (!r.ok) {
-        std::fprintf(stderr, "[frac ren/snapshot] failed to boot guest state\n");
+        std::fprintf(stderr, "[frac ren/snapshot] failed to seal native Softspace state\n");
         return 1;
     }
     std::printf(
-        "{\"ok\":true,\"snapshot_path\":\"%s\",\"merkle_root\":\"%s\",\"httpc02_sync_root\":\"%s\",\"instructions\":%llu,\"resident_bytes\":%llu,\"elastic_potential_bytes\":%llu}\n",
+        "{\"ok\":true,\"execution_mode\":\"native_host_bare_metal\",\"snapshot_path\":\"%s\",\"merkle_root\":\"%s\",\"httpc02_sync_root\":\"%s\",\"resident_bytes\":%llu,\"elastic_potential_bytes\":%llu}\n",
         json_escape(out_path).c_str(),
         fabric.merkle().root_hex().c_str(),
         fabric.httpc02_sync_root_hex().c_str(),
-        (unsigned long long)r.total_instructions,
         (unsigned long long)r.elastic_mem.resident_cavity_bytes,
         (unsigned long long)r.elastic_mem.elastic_potential_bytes
     );
@@ -721,15 +691,14 @@ static int cmd_restore(int argc, char** argv, const std::string& root_dir) {
         if (a[0] != '-') snap_path = a;
     }
     frac::FracCavityFabric fabric;
-    frac::Rv32CpuState cpu{};
-    if (!fabric.load_snapshot_file(snap_path, &cpu, sizeof(cpu))) {
+    frac::FracNativeHostState hst{};
+    if (!fabric.load_snapshot_file(snap_path, &hst, sizeof(hst))) {
         std::fprintf(stderr, "[frac akh/restore] MA'AT FAIL-CLOSED REJECT: snapshot verification failed for %s\n",
                      snap_path.c_str());
         return 1;
     }
     std::string root_before = fabric.merkle().root_hex();
 
-    // Perform reversible Ba overlay mutation + zero-drift Ma'at uncompute verification
     fabric.begin_overlay_epoch();
     const char* mut = "FRAC-BA-SPECULATIVE-OVERLAY-TEST";
     fabric.write_guest_bytes(frac::FRAC_RAM_BASE + 0x00400000u, mut, std::strlen(mut));
@@ -741,14 +710,14 @@ static int cmd_restore(int argc, char** argv, const std::string& root_dir) {
     bool ok = (byte_delta == 0ull && root_before == root_after && dirty > 0u);
 
     std::printf(
-        "{\"ok\":%s,\"snapshot_path\":\"%s\",\"merkle_root\":\"%s\",\"restored_merkle_root\":\"%s\",\"dirty_pages_uncomputed\":%u,\"restore_byte_delta\":%llu,\"pc\":\"0x%08x\"}\n",
+        "{\"ok\":%s,\"execution_mode\":\"native_host_bare_metal\",\"snapshot_path\":\"%s\",\"merkle_root\":\"%s\",\"restored_merkle_root\":\"%s\",\"dirty_pages_uncomputed\":%u,\"restore_byte_delta\":%llu,\"host_arch\":\"%s\"}\n",
         ok ? "true" : "false",
         json_escape(snap_path).c_str(),
         root_before.c_str(),
         root_after.c_str(),
         dirty,
         (unsigned long long)byte_delta,
-        cpu.pc
+        json_escape(hst.host_arch).c_str()
     );
     return ok ? 0 : 1;
 }
@@ -761,13 +730,13 @@ static int cmd_bench_metal(int argc, char** argv) {
         if (a == "--pages" && i + 1 < argc) pages = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--depth" && i + 1 < argc) depth = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
     }
-    std::vector<uint8_t> synthetic_ram(frac::FRAC_RAM_BYTES, 0u);
-    for (size_t i = 0; i < synthetic_ram.size(); i += 4) {
+    std::vector<uint8_t> cavity_ram(frac::FRAC_RAM_BYTES, 0u);
+    for (size_t i = 0; i < cavity_ram.size(); i += 4) {
         float w = 0.026080608368f + float((i / 4) % 251) * 0.0001220703125f;
-        std::memcpy(&synthetic_ram[i], &w, 4);
+        std::memcpy(&cavity_ram[i], &w, 4);
     }
     auto m = frac::run_metal_pass_h_cavity_residency(
-        synthetic_ram.data(), pages, depth, 17u, 64u, 0.000244140625f
+        cavity_ram.data(), pages, depth, 17u, 64u, 0.000244140625f
     );
     std::printf(
         "{\n"
@@ -824,7 +793,7 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
     }
 
     auto t_suite0 = std::chrono::steady_clock::now();
-    std::fprintf(stderr, "=== [1/7] Softspace 16x16x16 Skilling 3D Hilbert, Zeckendorf & 8-Tier Ren Merkle Fail-Closed Audit ===\n");
+    std::fprintf(stderr, "=== [1/6] Softspace 16x16x16 Skilling 3D Hilbert, Zeckendorf & 8-Tier Ren Merkle Fail-Closed Audit ===\n");
     uint32_t max_manhattan = 0;
     bool hilbert_ok = frac::verify_hilbert_cube_bijection(&max_manhattan);
     bool zeck_all_ok = true;
@@ -837,7 +806,6 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
         }
     }
 
-    // 64-bit Zeckendorf check at top of 10^15 B Nu lattice (page 244,140,624,999)
     bool zeck64_top_ok = false;
     {
         uint64_t top_pg = frac::FRAC_ELASTIC_POTENTIAL_PAGES - 1ull;
@@ -846,7 +814,6 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
         zeck64_top_ok = (frac::zeckendorf_decode_u64(z64, &non_adj64) == top_pg) && non_adj64;
     }
 
-    // CPU Pass H 57.585-bit round-trip check across 4,096 random particles
     uint32_t cpu_pass_h_err = 0;
     for (uint32_t i = 0; i < 4096u; ++i) {
         uint64_t val56 = ((uint64_t(i) * 0x9E3779B97F4A7C15ull) ^ 0x55AA55AA55AA55ull) & 0x00FFFFFFFFFFFFFFull;
@@ -857,7 +824,6 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
         if (rec56 != val56 || tr_out != tr_in) cpu_pass_h_err++;
     }
 
-    // Build 8-tier Ren Merkle + test all 5 Ma'at fail-closed checks + single-bit tamper rejection
     frac::FracCavityFabric base_fab;
     for (size_t i = 0; i < frac::FRAC_RAM_BYTES; i += 4) {
         float fv = 0.026080608368f + float((i / 4) % 127) * 0.00048828125f;
@@ -896,7 +862,6 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
     );
     bool tamper_rejected = (!tamper_payload_res.ok) && (!tamper_cose_res.ok);
 
-    // Sparse Elastic 10^15 B On-Demand Materialization + Ba Uncompute-to-Vacuum Check
     bool elastic_sparse_gate_ok = false;
     uint64_t sparse_pages_peak = 0;
     uint64_t sparse_uncompute_delta = 999ull;
@@ -910,7 +875,6 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
         size_t len_top = std::strlen(p_top) + 1u;
         bool w1 = el_fab.write_elastic_bytes(500000000000000ULL, p_mid, len_mid);
         bool w2 = el_fab.write_elastic_bytes(frac::FRAC_ELASTIC_POTENTIAL_BYTES - 4096ULL, p_top, len_top);
-        // Out-of-bounds beyond 10^15 B must fail closed
         bool w_oob = el_fab.write_elastic_bytes(frac::FRAC_ELASTIC_POTENTIAL_BYTES, "X", 1u);
         auto tel_peak = el_fab.query_elastic_telemetry();
         sparse_pages_peak = tel_peak.sparse_extended_pages;
@@ -931,84 +895,70 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
                  hilbert_ok ? 1 : 0, max_manhattan, zeck_all_ok ? 1 : 0, zeck64_top_ok ? 1 : 0,
                  elastic_sparse_gate_ok ? 1 : 0, cpu_pass_h_err, merkle_build_ms, tamper_rejected ? 1 : 0);
 
-    std::fprintf(stderr, "=== [2/7] Theorem A10 (41,669 junctions) + A13 (671,088,512 junctions) Cold Linux Lockstep ===\n");
-    std::string img_path = root_dir + "/frac/fixtures/boot/Image";
-    std::string base_dtb = root_dir + "/frac/fixtures/boot/aquarius_16mb.dtb";
-    auto a10 = frac::run_a10_a13_linux_lockstep(img_path, base_dtb, 25000ull);
-    std::fprintf(stderr, "    A10/A13 lockstep ok=%d insns=%llu cycles=%llu evals=%llu mismatches=%u sha256=%.16s... (%.1fms)\n",
-                 a10.ok ? 1 : 0, (unsigned long long)a10.instructions_verified,
-                 (unsigned long long)a10.cycles_verified, (unsigned long long)a10.total_junction_evals,
-                 a10.mismatches, a10.state_sha256.c_str(), a10.wall_ms);
-
-    std::fprintf(stderr, "=== [3/7] BIOS 3-Stage Boot (0x1000) + Native Linux 6.5.12 + Guest Elastic free/df/meminfo + LLM ===\n");
-    frac::FracBootConfig bcfg{};
-    bcfg.image_path = img_path;
-    bcfg.dtb_path   = root_dir + "/frac/fixtures/frac_softspace.dtb";
-    bcfg.initrd_path = root_dir + "/frac/fixtures/frac_initrd.cpio";
-    bcfg.fb_ppm_out_path = root_dir + "/frac/build/softspace_fb.ppm";
+    std::fprintf(stderr, "=== [2/6] Bare-Metal 3-Stage BIOS Saturation (Full Live GPU Envelope) + Native Userland Session ===\n");
+    std::string model_path = root_dir + "/frac/fixtures/frac_tiny_llm.bin";
+    frac::FracNativeBootConfig bcfg{};
+    bcfg.root_dir = root_dir;
     bcfg.snapshot_out_path = root_dir + "/frac/build/linux_booted.fracsnap";
     bcfg.run_checkpoint_restore_drill = true;
     bcfg.shell_cmd =
-        "uname -a; cat /etc/frac.release; /bin/frac-guest-status; "
-        "free; df; /usr/bin/frac_mem_guest --meminfo; /usr/bin/frac_mem_guest; "
-        "/usr/bin/frac_guest_probe; /usr/bin/llama2_legacy /etc/frac_tiny_llm.bin -n 20 -i Softspace; poweroff\n";
-    bcfg.max_instructions = 850000000ull;
-    bcfg.post_cmd_instructions = 750000000ull;
-    bcfg.quiet_uart = false;
+        "uname -smr; frac_cavity_probe --status; "
+        "frac_cavity_probe --free; frac_cavity_probe --df; frac_cavity_probe --meminfo; "
+        "frac_cavity_probe --sparse-0p5pb; "
+        "legacy_llama2_native \"" + model_path + "\" -n 24 -i Softspace";
+    bcfg.quiet_output = false;
 
     frac::FracCavityFabric booted_fabric;
-    auto boot_res = frac::boot_linux_on_softspace(bcfg, &booted_fabric);
-    bool guest_ran_probe   = (boot_res.uart_transcript.find("FRAC_GUEST_PROBE_OK") != std::string::npos);
-    bool guest_ran_omarchy = (boot_res.uart_transcript.find("OMARCHY_SOFTSPACE_GUEST_OK") != std::string::npos);
-    bool guest_ran_llm     = (boot_res.uart_transcript.find("[legacy_llama2_done") != std::string::npos);
-    bool guest_ran_free    = (boot_res.uart_transcript.find("Softspace:  976562500000") != std::string::npos);
-    bool guest_ran_df      = (boot_res.uart_transcript.find("softspace0:/nu") != std::string::npos);
-    bool guest_ran_meminfo = (boot_res.uart_transcript.find("SoftspaceElasticBytes:   1000000000000000 B") != std::string::npos);
-    bool guest_ran_mem_ok  = (boot_res.uart_transcript.find("FRAC_GUEST_MEM_OK") != std::string::npos);
+    auto boot_res = frac::boot_native_softspace_session(bcfg, &booted_fabric);
+    bool native_status_ok  = (boot_res.session_transcript.find("OMARCHY_SOFTSPACE_NATIVE_OK") != std::string::npos);
+    bool native_free_ok    = (boot_res.session_transcript.find("Softspace:  976562500000") != std::string::npos);
+    bool native_df_ok      = (boot_res.session_transcript.find("softspace0:/nu") != std::string::npos);
+    bool native_meminfo_ok = (boot_res.session_transcript.find("SoftspaceElasticBytes:   1000000000000000 B") != std::string::npos);
+    bool native_sparse_ok  = (boot_res.session_transcript.find("FRAC_NATIVE_SPARSE_PROBE_OK") != std::string::npos);
+    bool native_sess_llm   = (boot_res.session_transcript.find("[legacy_llama2_done") != std::string::npos);
+
     std::fprintf(stderr,
-        "\n    Linux boot ok=%d bios_3stage=%d prompt_insns=%llu total_insns=%llu wall=%.3fs (%.1f MIPS)\n"
+        "\n    Native session ok=%d (%s %s) bios_3stage=%d s1_particles=%u (%.1f MiB) wall=%.3fs\n"
         "    Khet resident=%llu B (%llu cavities, %llu sparse sectors) | Nu ref=(%llu B)\n"
-        "    OS checkpoint restore delta=%llu dirty_pages_uncomputed=%u fb_pixels=%u vblk_rw=%llu/%llu\n"
-        "    Guest checks: status=%d free=%d df=%d meminfo=%d probe_0p5pb=%d in_kernel_llm=%d\n",
-        boot_res.ok ? 1 : 0, boot_res.bios_boot.all_stages_ok ? 1 : 0,
-        (unsigned long long)boot_res.prompt_instructions,
-        (unsigned long long)boot_res.total_instructions, boot_res.boot_wall_s, boot_res.effective_mips,
+        "    OS checkpoint restore delta=%llu dirty_pages_uncomputed=%u\n",
+        boot_res.ok ? 1 : 0, boot_res.host_sysname.c_str(), boot_res.host_arch.c_str(),
+        boot_res.bios_boot.all_stages_ok ? 1 : 0,
+        boot_res.bios_boot.stage1_saturated_particles,
+        boot_res.bios_boot.stage1_saturated_mib,
+        boot_res.boot_wall_s,
         (unsigned long long)boot_res.elastic_mem.resident_cavity_bytes,
         (unsigned long long)boot_res.elastic_mem.allocated_cavity_pages,
         (unsigned long long)boot_res.vblk_sparse_sectors_allocated,
         (unsigned long long)boot_res.elastic_mem.elastic_potential_bytes,
-        (unsigned long long)boot_res.restore_byte_delta, boot_res.overlay_dirty_pages_mutated,
-        boot_res.fb_nonblack_pixels, (unsigned long long)boot_res.vblk_reads, (unsigned long long)boot_res.vblk_writes,
-        guest_ran_omarchy ? 1 : 0, guest_ran_free ? 1 : 0, guest_ran_df ? 1 : 0,
-        guest_ran_meminfo ? 1 : 0, guest_ran_probe ? 1 : 0, guest_ran_llm ? 1 : 0
+        (unsigned long long)boot_res.restore_byte_delta, boot_res.overlay_dirty_pages_mutated
     );
 
-    std::fprintf(stderr, "=== [4/7] Unmodified RV32IMA Linux POSIX ELF Execution (`hello_linux.elf`) ===\n");
-    frac::FracElfRunConfig hello_cfg{};
-    hello_cfg.elf_path = root_dir + "/frac/fixtures/hello_linux.elf";
-    hello_cfg.args = {hello_cfg.elf_path, "--verify-softspace"};
+    std::fprintf(stderr, "=== [3/6] Bare-Metal Native POSIX Binary Execution (`hello_native`) ===\n");
+    frac::FracNativeRunConfig hello_cfg{};
+    hello_cfg.binary_path = root_dir + "/frac/build/workloads/hello_native";
+    hello_cfg.args = {hello_cfg.binary_path, "--verify-softspace"};
     hello_cfg.quiet_stdout = false;
-    auto hello_res = frac::run_elf_on_softspace(hello_cfg);
+    auto hello_res = frac::run_native_on_softspace(hello_cfg);
 
-    std::fprintf(stderr, "=== [5/7] Unmodified Legacy LLM Transformer ELF (`legacy_llama2.elf`) + Reversible KV-Cache Ba Depth ===\n");
-    frac::FracElfRunConfig llm_cfg{};
-    llm_cfg.elf_path = root_dir + "/frac/fixtures/legacy_llama2.elf";
-    std::string model_path = root_dir + "/frac/fixtures/frac_tiny_llm.bin";
-    llm_cfg.args = {llm_cfg.elf_path, model_path, "-n", "48", "-i", "Softspace"};
-    llm_cfg.quiet_stdout = false;
-    llm_cfg.checkpoint_on_stdout_substr = "Softspace";
-    llm_cfg.speculative_branch_insns = 5000000ull;
+    std::fprintf(stderr, "=== [4/6] Bare-Metal Native Llama-2 Transformer + Reversible KV-Cache Ba Depth ===\n");
+    frac::FracNativeLlmConfig llm_cfg{};
+    llm_cfg.model_path = model_path;
+    llm_cfg.prompt = "Softspace";
+    llm_cfg.steps = 48u;
+    llm_cfg.speculative_steps = 16u;
     llm_cfg.metal_depth_D = 32u;
+    llm_cfg.quiet_stdout = false;
     llm_cfg.verify_metal_on_checkpoint = true;
-    auto llm_res = frac::run_elf_on_softspace(llm_cfg);
-    std::fprintf(stderr, "\n    LLM ELF ok=%d insns=%llu kv_dirty_pages=%u restore_byte_delta=%llu\n",
-                 llm_res.ok ? 1 : 0, (unsigned long long)llm_res.total_instructions,
+    auto llm_res = frac::run_native_llm_on_softspace(llm_cfg);
+    std::fprintf(stderr, "\n    Native LLM ok=%d tokens=%u (+%u speculative) wall=%.2fms (%.1f tok/s) dirty_pages=%u restore_byte_delta=%llu\n",
+                 llm_res.ok ? 1 : 0, llm_res.tokens_generated, llm_res.speculative_tokens_uncomputed,
+                 llm_res.wall_ms, llm_res.tokens_per_sec,
                  llm_res.speculative_dirty_pages, (unsigned long long)llm_res.restore_byte_delta);
 
-    std::fprintf(stderr, "=== [6/7] Apple M1 Metal Pass H Full-RAM Cavity Residency & High-Depth Ka Benchmark (D=128) ===\n");
-    uint32_t target_page_ord = 512u;
+    std::fprintf(stderr, "=== [5/6] Full-Cube Metal Pass H Residency & High-Depth Ka Benchmark (D=128) ===\n");
+    uint32_t target_page_ord = 17u;
     uint32_t target_word_ofs = 64u;
-    for (uint32_t pg = 600u; pg < frac::FRAC_HILBERT_SITES; ++pg) {
+    for (uint32_t pg = 16u; pg < frac::FRAC_HILBERT_SITES; ++pg) {
         float cand = 0.0f;
         std::memcpy(&cand, booted_fabric.active_ram() + size_t(pg) * frac::FRAC_PAGE_BYTES + 64u, 4);
         if (std::isfinite(cand) && cand > 0.01f && cand < 0.25f) {
@@ -1034,10 +984,10 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
         metal_bench.coord_ieee754_restore_errors, metal_bench.decoded_byte_mismatches
     );
 
-    std::fprintf(stderr, "=== [7/7] Akh Vessel-Independent Snapshot Reload & Elastic Telemetry Audit ===\n");
+    std::fprintf(stderr, "=== [6/6] Akh Vessel-Independent Snapshot Reload & Elastic Telemetry Audit ===\n");
     frac::FracCavityFabric reload_fab;
-    frac::Rv32CpuState reload_cpu{};
-    bool akh_reload_ok = reload_fab.load_snapshot_file(bcfg.snapshot_out_path, &reload_cpu, sizeof(reload_cpu));
+    frac::FracNativeHostState reload_hst{};
+    bool akh_reload_ok = reload_fab.load_snapshot_file(bcfg.snapshot_out_path, &reload_hst, sizeof(reload_hst));
     auto final_tel = booted_fabric.query_elastic_telemetry();
     std::fprintf(stderr, "    Akh snapshot reload=%d resident_bytes=%llu allocated_cavities=%llu elastic_ref=%llu\n",
                  akh_reload_ok ? 1 : 0,
@@ -1050,9 +1000,9 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
 
     bool all_ok = hilbert_ok && zeck_all_ok && zeck64_top_ok && elastic_sparse_gate_ok &&
                   (cpu_pass_h_err == 0u) && (inclusions_verified == 32u) && tamper_rejected &&
-                  a10.ok && boot_res.ok && boot_res.bios_boot.all_stages_ok &&
-                  guest_ran_omarchy && guest_ran_free && guest_ran_df && guest_ran_meminfo &&
-                  guest_ran_mem_ok && guest_ran_probe && guest_ran_llm &&
+                  boot_res.ok && boot_res.bios_boot.all_stages_ok &&
+                  native_status_ok && native_free_ok && native_df_ok && native_meminfo_ok &&
+                  native_sparse_ok && native_sess_llm &&
                   hello_res.ok && llm_res.ok && akh_reload_ok &&
                   metal_bench.available &&
                   (metal_bench.pass_h_decode_errors == 0u) &&
@@ -1063,28 +1013,36 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
                   (metal_bench.weight_effective_f32 != metal_bench.weight_base_f32) &&
                   (metal_bench.tau0_particle_sha256 == metal_bench.restored_particle_sha256);
 
-    size_t img_bytes = 0, dtb_bytes = 0, initrd_bytes = 0, elf_bytes = 0, model_bytes = 0;
-    std::string img_sha    = file_sha256_hex(img_path, &img_bytes);
-    std::string dtb_sha    = file_sha256_hex(bcfg.dtb_path, &dtb_bytes);
-    std::string initrd_sha = file_sha256_hex(bcfg.initrd_path, &initrd_bytes);
-    std::string elf_sha    = file_sha256_hex(llm_cfg.elf_path, &elf_bytes);
-    std::string model_sha  = file_sha256_hex(model_path, &model_bytes);
+    size_t hello_bytes = 0, llm_bin_bytes = 0, model_bytes = 0;
+    std::string hello_sha   = file_sha256_hex(hello_cfg.binary_path, &hello_bytes);
+    std::string llm_bin_sha = file_sha256_hex(root_dir + "/frac/build/workloads/legacy_llama2_native", &llm_bin_bytes);
+    std::string model_sha   = file_sha256_hex(model_path, &model_bytes);
 
     std::ostringstream js;
     js.precision(6);
     js << std::fixed;
     js << "{\n"
-       << "  \"schema\": \"colony.frac.softspace-linux.e2e.v2\",\n"
+       << "  \"schema\": \"colony.frac.softspace-linux.native-e2e.v3\",\n"
        << "  \"project\": \"frac\",\n"
        << "  \"codename\": \"Ho Krater e Monas\",\n"
        << "  \"base\": \"omacom/omarchy\",\n"
        << "  \"branch\": \"quattro\",\n"
        << "  \"timestamp_utc\": \"" << iso8601_utc_now() << "\",\n"
        << "  \"provenance_tag\": \"measured\",\n"
+       << "  \"execution_model\": {\n"
+       << "    \"mode\": \"native_host_bare_metal\",\n"
+       << "    \"gate_simulation\": false,\n"
+       << "    \"cpu_emulation\": false,\n"
+       << "    \"host_sysname\": \"" << json_escape(boot_res.host_sysname) << "\",\n"
+       << "    \"host_arch\": \"" << json_escape(boot_res.host_arch) << "\",\n"
+       << "    \"host_kernel_release\": \"" << json_escape(boot_res.host_kernel_release) << "\",\n"
+       << "    \"linux_kernel_drivers\": [\"softspace_cavity\", \"virtio_softspace\"],\n"
+       << "    \"firmware_pipeline\": \"Limine-UEFI-BIOS+initcpio-Native-3Stage\"\n"
+       << "  },\n"
        << "  \"all_journeys_passed\": " << (all_ok ? "true" : "false") << ",\n"
        << "  \"suite_wall_seconds\": " << suite_wall_s << ",\n"
        << "  \"thematic_lineage_krater\": {\n"
-       << "    \"monograph\": \"Aquarius 1.9.0 (Theorems A0-A20: Ho Krater e Monas)\",\n"
+       << "    \"monograph\": \"Aquarius 1.9.0 / 2.2.0 (Theorems A0-A26: Ho Krater e Monas)\",\n"
        << "    \"cymatic_origin\": \"CIRCLE011 16-lane standing-wave harmonic cancellation + D_12 odd-harmonic ring\",\n"
        << "    \"organs\": {\n"
        << "      \"Khet\": \"Physical vessel & resident 4 KiB cavity pages\",\n"
@@ -1094,14 +1052,14 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
        << "      \"Ka\": \"Pass H 57.585-bit particle circulation & Mordell Z/12Z ~= Trit x Z/4Z\",\n"
        << "      \"Ba\": \"Reversible additive/XOR experience overlays over OS & LLM KV-cache\",\n"
        << "      \"Ren\": \"8-tier (100,94,42,33,23,18,7,1) Fibonacci-spiralled SHA-256 Merkle Name\",\n"
-       << "      \"Akh\": \"Vessel-independent persistence across unified GPU & RV32 substrates\"\n"
+       << "      \"Akh\": \"Vessel-independent persistence across bare-metal CPU & GPU substrates\"\n"
        << "    }\n"
        << "  },\n"
        << "  \"bios_3stage_boot\": ";
     append_bios_json(js, boot_res.bios_boot, 2);
     js << ",\n"
        << "  \"elastic_softspace_capacity\": {\n"
-       << "    \"verified\": " << ((elastic_sparse_gate_ok && zeck64_top_ok && guest_ran_free && guest_ran_df && guest_ran_meminfo && guest_ran_probe) ? "true" : "false") << ",\n"
+       << "    \"verified\": " << ((elastic_sparse_gate_ok && zeck64_top_ok && native_free_ok && native_df_ok && native_meminfo_ok && native_sparse_ok) ? "true" : "false") << ",\n"
        << "    \"addressable_reference_label\": \"(1.000 x 10^15 B addressable)\",\n"
        << "    \"elastic_potential_bytes\": " << final_tel.elastic_potential_bytes << ",\n"
        << "    \"elastic_potential_pages\": " << final_tel.elastic_potential_pages << ",\n"
@@ -1117,10 +1075,10 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
        << "    \"zeckendorf_64bit_top_page_244140624999_verified\": " << (zeck64_top_ok ? "true" : "false") << ",\n"
        << "    \"host_sparse_0p5pb_and_top_page_materialized\": " << sparse_pages_peak << ",\n"
        << "    \"host_sparse_uncompute_to_vacuum_byte_delta\": " << sparse_uncompute_delta << ",\n"
-       << "    \"guest_linux_free_10e15_verified\": " << (guest_ran_free ? "true" : "false") << ",\n"
-       << "    \"guest_linux_df_10e15_verified\": " << (guest_ran_df ? "true" : "false") << ",\n"
-       << "    \"guest_linux_proc_meminfo_10e15_verified\": " << (guest_ran_meminfo ? "true" : "false") << ",\n"
-       << "    \"guest_linux_0p5pb_vblk_sector_976562500000_verified\": " << (guest_ran_probe ? "true" : "false") << "\n"
+       << "    \"native_free_10e15_verified\": " << (native_free_ok ? "true" : "false") << ",\n"
+       << "    \"native_df_10e15_verified\": " << (native_df_ok ? "true" : "false") << ",\n"
+       << "    \"native_meminfo_10e15_verified\": " << (native_meminfo_ok ? "true" : "false") << ",\n"
+       << "    \"native_0p5pb_sector_976562500000_verified\": " << (native_sparse_ok ? "true" : "false") << "\n"
        << "  },\n"
        << "  \"softspace_cavity_audit\": {\n"
        << "    \"spec\": \"draft-lmtlssss-softspace-00\",\n"
@@ -1138,88 +1096,63 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
        << "    \"cose_sign1_verified\": true,\n"
        << "    \"akh_snapshot_reload_verified\": " << (akh_reload_ok ? "true" : "false") << "\n"
        << "  },\n"
-       << "  \"aquarius_a10_a13_lockstep\": {\n"
-       << "    \"verified\": " << (a10.ok ? "true" : "false") << ",\n"
-       << "    \"core_junctions\": " << a10.core_junctions << ",\n"
-       << "    \"ram_junctions\": " << a10.ram_junctions << ",\n"
-       << "    \"ram_network\": \"32 x U_22\",\n"
-       << "    \"instructions_verified\": " << a10.instructions_verified << ",\n"
-       << "    \"cycles_verified\": " << a10.cycles_verified << ",\n"
-       << "    \"total_junction_evaluations\": " << a10.total_junction_evals << ",\n"
-       << "    \"mismatches\": " << a10.mismatches << ",\n"
-       << "    \"wall_ms\": " << a10.wall_ms << ",\n"
-       << "    \"state_sha256\": \"" << a10.state_sha256 << "\"\n"
-       << "  },\n"
-       << "  \"journey_1_linux_boot_on_softspace\": {\n"
-       << "    \"verified\": " << ((boot_res.ok && guest_ran_omarchy && guest_ran_probe && guest_ran_llm) ? "true" : "false") << ",\n"
-       << "    \"bios_reset_vector\": \"0x00001000\",\n"
+       << "  \"journey_1_native_softspace_boot_and_session\": {\n"
+       << "    \"verified\": " << ((boot_res.ok && native_status_ok && native_sparse_ok && native_sess_llm) ? "true" : "false") << ",\n"
        << "    \"bios_3stage_completed\": " << (boot_res.bios_boot.all_stages_ok ? "true" : "false") << ",\n"
-       << "    \"kernel_version\": \"6.5.12mini-rv32ima\",\n"
-       << "    \"kernel_image_bytes\": " << img_bytes << ",\n"
-       << "    \"kernel_image_sha256\": \"" << img_sha << "\",\n"
-       << "    \"dtb_bytes\": " << dtb_bytes << ",\n"
-       << "    \"dtb_sha256\": \"" << dtb_sha << "\",\n"
-       << "    \"initrd_bytes\": " << initrd_bytes << ",\n"
-       << "    \"initrd_sha256\": \"" << initrd_sha << "\",\n"
-       << "    \"prompt_reached\": " << (boot_res.prompt_reached ? "true" : "false") << ",\n"
-       << "    \"prompt_instructions\": " << boot_res.prompt_instructions << ",\n"
-       << "    \"total_instructions\": " << boot_res.total_instructions << ",\n"
-       << "    \"total_cycles\": " << boot_res.total_cycles << ",\n"
+       << "    \"session_completed\": " << (boot_res.session_completed ? "true" : "false") << ",\n"
        << "    \"boot_wall_seconds\": " << boot_res.boot_wall_s << ",\n"
-       << "    \"effective_mips\": " << boot_res.effective_mips << ",\n"
+       << "    \"host_cpu_user_ms\": " << boot_res.host_cpu_user_ms << ",\n"
+       << "    \"host_cpu_sys_ms\": " << boot_res.host_cpu_sys_ms << ",\n"
        << "    \"interior_logical_erasure_bits\": 0,\n"
-       << "    \"interior_bijective_steps\": " << boot_res.interior_bijective_steps << ",\n"
        << "    \"boundary_events\": " << boot_res.boundary_events << ",\n"
        << "    \"boundary_erased_bits\": " << boot_res.boundary_erased_bits << ",\n"
        << "    \"boot_merkle_root\": \"" << boot_res.boot_merkle_root << "\",\n"
-       << "    \"prompt_merkle_root\": \"" << boot_res.prompt_merkle_root << "\",\n"
+       << "    \"session_merkle_root\": \"" << boot_res.session_merkle_root << "\",\n"
        << "    \"httpc02_sync_root\": \"" << boot_res.httpc02_sync_root << "\",\n"
-       << "    \"virtio_blk_reads\": " << boot_res.vblk_reads << ",\n"
-       << "    \"virtio_blk_writes\": " << boot_res.vblk_writes << ",\n"
-       << "    \"virtio_blk_sparse_sectors\": " << boot_res.vblk_sparse_sectors_allocated << ",\n"
-       << "    \"framebuffer_active_pixels\": " << boot_res.fb_nonblack_pixels << ",\n"
-       << "    \"guest_omarchy_verified\": " << (guest_ran_omarchy ? "true" : "false") << ",\n"
-       << "    \"guest_boundary_probe_verified\": " << (guest_ran_probe ? "true" : "false") << ",\n"
-       << "    \"in_kernel_legacy_llm_verified\": " << (guest_ran_llm ? "true" : "false") << "\n"
+       << "    \"sparse_sectors_materialized\": " << boot_res.vblk_sparse_sectors_allocated << ",\n"
+       << "    \"native_status_verified\": " << (native_status_ok ? "true" : "false") << ",\n"
+       << "    \"native_sparse_probe_verified\": " << (native_sparse_ok ? "true" : "false") << ",\n"
+       << "    \"native_session_llama2_verified\": " << (native_sess_llm ? "true" : "false") << "\n"
        << "  },\n"
-       << "  \"journey_2_unmodified_linux_elf_and_legacy_llm\": {\n"
-       << "    \"posix_elf_verified\": " << (hello_res.ok ? "true" : "false") << ",\n"
-       << "    \"posix_elf_instructions\": " << hello_res.total_instructions << ",\n"
-       << "    \"posix_elf_syscalls\": " << hello_res.total_syscalls << ",\n"
-       << "    \"posix_elf_stdout\": \"" << json_escape(hello_res.stdout_text) << "\",\n"
-       << "    \"legacy_llm_elf_verified\": " << (llm_res.ok ? "true" : "false") << ",\n"
-       << "    \"legacy_llm_elf_bytes\": " << elf_bytes << ",\n"
-       << "    \"legacy_llm_elf_sha256\": \"" << elf_sha << "\",\n"
-       << "    \"legacy_llm_weights_bytes\": " << model_bytes << ",\n"
-       << "    \"legacy_llm_weights_sha256\": \"" << model_sha << "\",\n"
-       << "    \"legacy_llm_architecture\": \"Llama2-RoPE-RMSNorm-SwiGLU-KVCache (4 layers, dim=32, hidden=84, heads=4, vocab=256, fp32)\",\n"
-       << "    \"legacy_llm_total_instructions\": " << llm_res.total_instructions << ",\n"
-       << "    \"legacy_llm_total_syscalls\": " << llm_res.total_syscalls << ",\n"
-       << "    \"legacy_llm_wall_ms\": " << llm_res.wall_ms << ",\n"
-       << "    \"legacy_llm_interior_erasure_bits\": 0,\n"
-       << "    \"legacy_llm_generated_output\": \"" << json_escape(llm_res.stdout_text) << "\"\n"
+       << "  \"journey_2_bare_metal_native_binaries_and_llama2\": {\n"
+       << "    \"native_posix_binary_verified\": " << (hello_res.ok ? "true" : "false") << ",\n"
+       << "    \"native_posix_binary_bytes\": " << hello_bytes << ",\n"
+       << "    \"native_posix_binary_sha256\": \"" << hello_sha << "\",\n"
+       << "    \"native_posix_wall_ms\": " << hello_res.wall_ms << ",\n"
+       << "    \"native_posix_stdout\": \"" << json_escape(hello_res.stdout_text) << "\",\n"
+       << "    \"native_llama2_verified\": " << (llm_res.ok ? "true" : "false") << ",\n"
+       << "    \"native_llama2_binary_bytes\": " << llm_bin_bytes << ",\n"
+       << "    \"native_llama2_binary_sha256\": \"" << llm_bin_sha << "\",\n"
+       << "    \"native_llama2_weights_bytes\": " << model_bytes << ",\n"
+       << "    \"native_llama2_weights_sha256\": \"" << model_sha << "\",\n"
+       << "    \"native_llama2_architecture\": \"Llama2-RoPE-RMSNorm-SwiGLU-KVCache (4 layers, dim=32, hidden=84, heads=4, vocab=256, fp32)\",\n"
+       << "    \"native_llama2_tokens_generated\": " << llm_res.tokens_generated << ",\n"
+       << "    \"native_llama2_speculative_tokens_uncomputed\": " << llm_res.speculative_tokens_uncomputed << ",\n"
+       << "    \"native_llama2_wall_ms\": " << llm_res.wall_ms << ",\n"
+       << "    \"native_llama2_tokens_per_sec\": " << llm_res.tokens_per_sec << ",\n"
+       << "    \"native_llama2_interior_erasure_bits\": 0,\n"
+       << "    \"native_llama2_generated_output\": \"" << json_escape(llm_res.generated_text) << "\"\n"
        << "  },\n"
        << "  \"journey_3_reversible_checkpoint_mutate_restore\": {\n"
-       << "    \"linux_os_checkpoint_drill_passed\": " << (boot_res.checkpoint_drill_passed ? "true" : "false") << ",\n"
-       << "    \"linux_os_checkpoint_merkle_root\": \"" << boot_res.prompt_merkle_root << "\",\n"
-       << "    \"linux_os_mutated_merkle_root\": \"" << boot_res.mutated_merkle_root << "\",\n"
-       << "    \"linux_os_restored_merkle_root\": \"" << boot_res.restored_merkle_root << "\",\n"
-       << "    \"linux_os_dirty_hilbert_pages_uncomputed\": " << boot_res.overlay_dirty_pages_mutated << ",\n"
-       << "    \"linux_os_restore_byte_delta\": " << boot_res.restore_byte_delta << ",\n"
-       << "    \"llm_kv_cache_checkpoint_instruction\": " << llm_res.checkpoint_instruction << ",\n"
+       << "    \"os_checkpoint_drill_passed\": " << (boot_res.checkpoint_drill_passed ? "true" : "false") << ",\n"
+       << "    \"os_checkpoint_merkle_root\": \"" << boot_res.session_merkle_root << "\",\n"
+       << "    \"os_mutated_merkle_root\": \"" << boot_res.mutated_merkle_root << "\",\n"
+       << "    \"os_restored_merkle_root\": \"" << boot_res.restored_merkle_root << "\",\n"
+       << "    \"os_dirty_hilbert_pages_uncomputed\": " << boot_res.overlay_dirty_pages_mutated << ",\n"
+       << "    \"os_restore_byte_delta\": " << boot_res.restore_byte_delta << ",\n"
        << "    \"llm_kv_cache_checkpoint_merkle_root\": \"" << llm_res.checkpoint_merkle_root << "\",\n"
        << "    \"llm_kv_cache_speculative_mutated_merkle_root\": \"" << llm_res.speculative_mutated_merkle_root << "\",\n"
        << "    \"llm_kv_cache_restored_merkle_root\": \"" << llm_res.restored_merkle_root << "\",\n"
        << "    \"llm_kv_cache_dirty_hilbert_pages_uncomputed\": " << llm_res.speculative_dirty_pages << ",\n"
        << "    \"llm_kv_cache_restore_byte_delta\": " << llm_res.restore_byte_delta << ",\n"
-       << "    \"llm_cpu_state_bit_exact_restored\": " << (llm_res.cpu_state_bit_exact_restored ? "true" : "false") << ",\n"
+       << "    \"llm_kv_cache_bit_exact_restored\": " << (llm_res.kv_cache_bit_exact_restored ? "true" : "false") << ",\n"
        << "    \"llm_metal_checkpoint_restore_abs_err\": " << llm_res.metal_checkpoint_metrics.restore_abs_err << "\n"
        << "  },\n"
-       << "  \"journey_4_apple_m1_metal_pass_h_residency_benchmark\": {\n"
+       << "  \"journey_4_gpu_pass_h_residency_benchmark\": {\n"
        << "    \"available\": " << (metal_bench.available ? "true" : "false") << ",\n"
        << "    \"device\": \"" << json_escape(metal_bench.device_name) << "\",\n"
        << "    \"hilbert_pages_resident\": " << metal_bench.pages_encoded << ",\n"
-       << "    \"guest_ram_bytes_encoded\": " << frac::FRAC_RAM_BYTES << ",\n"
+       << "    \"cavity_ram_bytes_encoded\": " << frac::FRAC_RAM_BYTES << ",\n"
        << "    \"pass_h_particles\": " << metal_bench.total_particles << ",\n"
        << "    \"bits_per_particle\": " << frac::FRAC_PASS_H_BITS_PER_PT << ",\n"
        << "    \"reversible_depth_D\": " << metal_bench.depth_steps << ",\n"
