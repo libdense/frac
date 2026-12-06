@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
+config SOFTSPACE_CAVITY
+	tristate "Softspace Reversible Cavity Memory & Snapshot Device (frac/Omarchy)"
+	depends on MMU || !MMU
+	select CRYPTO
+	select CRYPTO_SHA256
+	help
+	  Exposes /dev/softspace0 and sysfs controls mapping Linux physical/virtual
+	  pages onto a 16x16x16 Skilling 3D Hilbert lattice with eight-tier 4-ary
+	  SHA-256 Merkle sealing and zero-drift reversible XOR/dyadic memory overlays
+	  per draft-lmtlssss-softspace-00.
+
+config VIRTIO_SOFTSPACE
+	tristate "VirtIO Softspace Pass-H Cavity & Co-Rotating HTTPC02 Driver"
+	depends on VIRTIO && SOFTSPACE_CAVITY
+	help
+	  VirtIO guest driver (VIRTIO_ID_SOFTSPACE = 0x5353) bridging guest Linux
+	  and Omarchy system snapshots directly onto host GPU Pass H reversible
+	  cavities and co-rotating HTTPC02 boundary frames.
