@@ -6,13 +6,17 @@
 #   II  MAAT.REN "The heart is weighed."    PROVE     albedo  (Ib against Maat; 8-tier SHA-256 ren)
 #   III IB.KA    "The ka takes its house."  SETTLE    rubedo  (Standing-wave volume settlement)
 
-emit_stage_and_plymouth() {
+emit_stage_line() {
   line="$1"
   printf '%s\n' "$line" >>/run/frac/boot-stages.log
   printf '%s\n' "$line" >/dev/console 2>/dev/null || true
-  if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
-    plymouth update --status="frac:${line}" 2>/dev/null || true
-  fi
+}
+
+is_uint() {
+  case "$1" in
+  '' | *[!0-9]*) return 1 ;;
+  *) return 0 ;;
+  esac
 }
 
 run_earlyhook() {
@@ -31,20 +35,58 @@ run_earlyhook() {
   if [ -x /usr/bin/frac-engine ]; then
     /usr/bin/frac-engine boot-post --json >/run/frac/boot-stages.json 2>/dev/null || true
     /usr/bin/frac-engine boot-post 2>/dev/console | while IFS= read -r stline; do
-      [ -n "$stline" ] && emit_stage_and_plymouth "$stline"
+      [ -n "$stline" ] && emit_stage_line "$stline"
     done
   elif [ -d /sys/class/softspace/softspace0 ]; then
-    pot=$(cat /sys/class/softspace/softspace0/elastic_potential_bytes 2>/dev/null || echo 1000000000000000)
-    res=$(cat /sys/class/softspace/softspace0/resident_bytes 2>/dev/null || echo 0)
-    cav=$(cat /sys/class/softspace/softspace0/allocated_cavities 2>/dev/null || echo 0)
-    act=$(cat /sys/class/softspace/softspace0/stage3_active_particles 2>/dev/null || echo 606208)
-    emit_stage_and_plymouth "FRAC-STAGE 1 SATURATE organ=Nu_Khet cavities=${cav} particles=${act} resident_bytes=${res} device=Linux_Kmod ms=1.0 interior_erasure=0 status=pass"
-    emit_stage_and_plymouth "FRAC-STAGE 2 PROVE organ=Maat_Ren resident_bytes=${res} addressable_ref_bytes=${pot} tiers=8 decode_err=0 uncompute_err=0 restore_abs_err=0.0 status=pass"
-    emit_stage_and_plymouth "FRAC-STAGE 3 SETTLE organ=Ib_Ka active_particles=${act} resident_bytes=${res} headroom_bytes=${pot} status=pass"
-    printf 'frac  I   KHET.NU   The vessel fills ...........  SATURATE  pass  nigredo  cavities=%s  benben=%sB\n' "$cav" "$res" >/dev/console 2>/dev/null || true
-    printf 'frac  II  MAAT.REN  The heart is weighed .......  PROVE     pass  albedo   tiers=8\n' >/dev/console 2>/dev/null || true
-    printf 'frac  III IB.KA     The ka takes its house .....  SETTLE    pass  rubedo   nu=(1.000 x 10^15 B addressable)\n' >/dev/console 2>/dev/null || true
-    printf '{"schema":"colony.frac.bios-3stage.v1","all_stages_ok":true,"elastic_potential_bytes":%s,"resident_bytes":%s,"allocated_cavities":%s,"stage3_settled_particles":%s}\n' \
-      "$pot" "$res" "$cav" "$act" >/run/frac/boot-stages.json
+    pot=$(cat /sys/class/softspace/softspace0/elastic_potential_bytes 2>/dev/null || true)
+    res=$(cat /sys/class/softspace/softspace0/resident_bytes 2>/dev/null || true)
+    cav=$(cat /sys/class/softspace/softspace0/allocated_cavities 2>/dev/null || true)
+    act=$(cat /sys/class/softspace/softspace0/stage3_active_particles 2>/dev/null || true)
+
+    st="fail"
+    all_ok="false"
+    headroom=""
+    if [ -c /dev/softspace0 ] && is_uint "$pot" && is_uint "$res" && is_uint "$cav" && is_uint "$act" && [ "$pot" -ge "$res" ]; then
+      st="pass"
+      all_ok="true"
+      headroom=$((pot - res))
+    elif is_uint "$pot" && is_uint "$res" && [ "$pot" -ge "$res" ]; then
+      headroom=$((pot - res))
+    fi
+
+    s1="FRAC-STAGE 1 SATURATE organ=Nu_Khet"
+    is_uint "$cav" && s1="${s1} cavities=${cav}"
+    is_uint "$act" && s1="${s1} particles=${act}"
+    is_uint "$res" && s1="${s1} resident_bytes=${res}"
+    s1="${s1} device=Linux_Kmod status=${st}"
+    emit_stage_line "$s1"
+
+    s2="FRAC-STAGE 2 PROVE organ=Maat_Ren"
+    is_uint "$res" && s2="${s2} resident_bytes=${res}"
+    is_uint "$pot" && s2="${s2} addressable_ref_bytes=${pot}"
+    s2="${s2} status=${st}"
+    emit_stage_line "$s2"
+
+    s3="FRAC-STAGE 3 SETTLE organ=Ib_Ka"
+    is_uint "$act" && s3="${s3} active_particles=${act}"
+    is_uint "$res" && s3="${s3} resident_bytes=${res}"
+    is_uint "$headroom" && s3="${s3} headroom_bytes=${headroom}"
+    s3="${s3} status=${st}"
+    emit_stage_line "$s3"
+
+    printf 'frac  I   KHET.NU   The vessel fills ...........  SATURATE  %s  nigredo  cavities=%s  benben=%sB\n' \
+      "$st" "${cav:-unmeasured}" "${res:-unmeasured}" >/dev/console 2>/dev/null || true
+    printf 'frac  II  MAAT.REN  The heart is weighed .......  PROVE     %s  albedo   nu=%sB\n' \
+      "$st" "${pot:-unmeasured}" >/dev/console 2>/dev/null || true
+    printf 'frac  III IB.KA     The ka takes its house .....  SETTLE    %s  rubedo   headroom=%sB\n' \
+      "$st" "${headroom:-unmeasured}" >/dev/console 2>/dev/null || true
+
+    j_pot="null"; is_uint "$pot" && j_pot="$pot"
+    j_res="null"; is_uint "$res" && j_res="$res"
+    j_cav="null"; is_uint "$cav" && j_cav="$cav"
+    j_act="null"; is_uint "$act" && j_act="$act"
+    j_hdr="null"; is_uint "$headroom" && j_hdr="$headroom"
+    printf '{"schema":"colony.frac.bios-3stage.v1","all_stages_ok":%s,"elastic_potential_bytes":%s,"resident_bytes":%s,"headroom_bytes":%s,"allocated_cavities":%s,"stage3_settled_particles":%s}\n' \
+      "$all_ok" "$j_pot" "$j_res" "$j_hdr" "$j_cav" "$j_act" >/run/frac/boot-stages.json
   fi
 }
