@@ -1,3 +1,11 @@
+# `frac` Architectural Invariants (Read First)
+
+- **Native Linux Means Zero Gate Simulation and Zero CPU Emulation:** `frac` runs Linux natively on bare-metal host CPU and GPU hardware across the full elastic Softspace manifold (`~10^15` bytes addressable) via `softspace_cavity`, `virtio_softspace`, and BIOS/UEFI Limine + `initcpio` 3-stage saturation (`SATURATE` -> `PROVE` -> `SETTLE`). Keep any legacy RV32IMA or junction-gate simulator isolated outside primary execution paths.
+- **Measured Readings Only:** Emit real hardware readings across BIOS hooks, CLI telemetry, and `receipts/FRAC-E2E-RECEIPT.json`. Never emit hardcoded synthetic fallback metrics as measurements.
+- **Full Hardware Capacity by Default:** Size active cavity volumes dynamically from live GPU/CPU capacity instead of capping execution at toy demo sizes.
+
+---
+
 # Task Guides
 
 Deeper instructions for specific kinds of work live in `agents/skills/`. Read the
