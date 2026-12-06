@@ -11,7 +11,7 @@ import Quickshell.Wayland
 // (greeter.qml) both draw it, each as its `shell`, which all its screens share:
 // `phase`, `progress`, `colors`, `password` (Password.qml), `layouts`
 // (Layouts.qml), `submit()`, `dismiss()` and `showPointer()`, and the boot
-// splash's `message` too.
+// splash's `message` and `stageLog` too.
 PanelWindow {
   id: window
 
@@ -249,6 +249,20 @@ PanelWindow {
     font.family: mono.name
     font.pixelSize: 16
     color: window.colors.foreground
+  }
+
+  // frac's boot stages, as a title block along the bottom, where the boot
+  // ran them (Stages.qml). A screen too short to hold it under the field and
+  // any message goes without it.
+  Stages {
+    id: stages
+    width: Math.min(810, parent.width - 80)
+    x: (parent.width - width) / 2
+    y: parent.height - height - 32
+    visible: shown && width >= 600 && y >= field.y + field.height + (window.shell.message ? 64 : 24)
+    text: window.shell.stageLog ?? ""
+    colors: window.colors
+    fontFamily: mono.name
   }
 
   // Keys arrive through an invisible TextInput rather than a plain Item

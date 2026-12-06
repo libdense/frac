@@ -228,11 +228,12 @@ PY
 ) || fail "omarchy-theme-set-splash-icon output check failed"
 pass "omarchy-theme-set-splash-icon renders a crisp 180x180 five-band PNG and keeps dark accents legible"
 
-# Logo.qml shades the login/boot wordmark into the same five bands as the
-# shutdown icon, and handles achromatic accents (where hslHue is -1).
+# Logo.qml draws the frac lockup in one flat ink, the theme's splash accent:
+# the mark's left rim bar is solid top to bottom, its right rim bar is solid
+# either side of the cut, and the cut and the open waist show the background.
 if [[ -n $qml_test_runner ]]; then
   cp "$ROOT/default/splash/ui/Logo.qml" "$qml_fixture/"
-  cat >"$qml_fixture/tst_splash_logo.qml" <<EOF
+  cat >"$qml_fixture/tst_splash_logo.qml" <<'EOF'
 import QtQuick
 import QtTest
 
@@ -253,39 +254,29 @@ Item {
   }
 
   TestCase {
-    name: "SplashLogoBands"
+    name: "SplashLogoLockup"
     when: windowShown
 
-    function sampleBands() {
+    function test_draws_the_lockup_flat_in_the_accent() {
       waitForRendering(canvas)
       const img = grabImage(canvas)
-      // Left vertical stem of 'O' (x=15) across the five band rows.
-      return [25, 55, 85, 125, 155].map(y => String(img.pixel(15, y)).toLowerCase())
-    }
-
-    function test_matches_shutdown_icon_bands() {
-      logo.color = "#e68e0d"
-      compare(sampleBands().join(" "), "${amber_bands}")
-    }
-
-    function test_achromatic_accent_shades_monotonically() {
-      logo.color = "#6e6e6e"
-      const bands = sampleBands()
-      for (let i = 0; i < bands.length; i++) {
-        const c = Qt.color(bands[i])
-        verify(Math.abs(c.r - c.g) < 0.02 && Math.abs(c.g - c.b) < 0.02, "expected neutral gray, got " + bands[i])
-        if (i > 0) verify(Qt.color(bands[i - 1]).r > c.r, "expected monotonic bands: " + bands.join(" "))
-      }
+      const px = (x, y) => String(img.pixel(x, y)).toLowerCase()
+      for (const y of [25, 55, 95, 135, 165])
+        compare(px(89, y), "#e68e0d", "left rim bar at y=" + y)
+      compare(px(288, 55), "#e68e0d", "right rim bar above the cut")
+      compare(px(288, 135), "#e68e0d", "right rim bar below the cut")
+      compare(px(288, 95), "#1a1b26", "the cut")
+      compare(px(188, 95), "#1a1b26", "the open waist")
     }
   }
 }
 EOF
   qml_out=$(QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software \
     "$qml_test_runner" -import "$qml_fixture" -input "$qml_fixture/tst_splash_logo.qml" -o -,txt 2>&1) ||
-    fail "Logo.qml renders the same five bands as omarchy-theme-set-splash-icon" "$qml_out"
-  pass "Logo.qml renders the same five bands as omarchy-theme-set-splash-icon"
+    fail "Logo.qml draws the frac lockup flat in the splash accent" "$qml_out"
+  pass "Logo.qml draws the frac lockup flat in the splash accent"
 else
-  skip "Qt6 qmltestrunner not found; skipping Logo.qml five-band check"
+  skip "Qt6 qmltestrunner not found; skipping the Logo.qml lockup check"
 fi
 
 # Exercise the real omarchy-theme-set-splash-colors in an isolated mount

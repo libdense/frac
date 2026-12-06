@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="frac/visuals/frac-lockup-dark.svg">
+    <img src="frac/visuals/frac-lockup.svg" alt="frac" width="480">
+  </picture>
+</p>
+
 # `frac` — Native Linux for Softspace (Built on Omarchy)
 
 `frac` programs Linux natively inside **Softspace** (`draft-lmtlssss-softspace-00`) using **[Omarchy](https://omarchy.org)** (`omacom/omarchy`, MIT) as its system and desktop base.
@@ -68,6 +75,16 @@ make -C frac/kernel/softspace_cavity modules
 See [`REPORT.md`](REPORT.md) and [`receipts/FRAC-E2E-RECEIPT.json`](receipts/FRAC-E2E-RECEIPT.json) for observed hardware receipts and verification logs.
 
 ---
+
+## Visual System
+
+<p align="center"><img src="themes/frac/backgrounds/0-construction.png" alt="The frac mark's construction sheet: the Gray-code seam of the cube in Schlegel view, with its dimensions and the fixed boundary cut" width="100%"></p>
+
+The mark is the order-1 three-dimensional Hilbert generator, the 3-bit reflected Gray code `000 001 011 010 110 111 101 100`. Its ends differ in one bit, so it closes into a Hamiltonian cycle of the cube: the seam that splits the cube's surface into two congruent three-face halves. Every parallel projection of that seam crosses itself, so it is drawn in Schlegel perspective down its rotary-reflection axis from an eye √5 half-edges out, which sets the far face at exactly 1/φ² of the near. One rim edge, the Hilbert closing edge `100–000`, is opened as the fixed boundary cut. The metrics are Fibonacci: stroke 34, waist fillets 21 and 55, cut 55, width 377. The wordmark is drawn in the same stroke; its x-height is the mark's waist, and the `c` opens by the mark's cut.
+
+- [`frac_mark.py`](frac/visuals/frac_mark.py), [`frac_lockup.py`](frac/visuals/frac_lockup.py) and [`frac_sheet.py`](frac/visuals/frac_sheet.py) in `frac/visuals/` regenerate the mark, `logo.svg` (and the path `default/splash/ui/Logo.qml` draws), and the construction sheet above from that geometry, byte for byte.
+- The `frac` theme (`themes/frac/`) is a drafting sheet: vellum `#F6F4EE`, carbon ink `#0B0B0C`, pencil greys, and signal vermilion `#D13B27` kept for what is live, such as the focused window or a failed gate. Its boot splash prints the lockup in ink.
+- The boot splash draws the three BIOS stages (I KHET.NU, II MAAT.REN, III IB.KA) as a title block under the logo (`default/splash/ui/Stages.qml`), from the `FRAC-STAGE` lines in `/run/frac/boot-stages.log`. It shows only what each line measured, and the addressable ceiling only as a reference dimension, `(1.000 × 10¹⁵ B addressable)`, beside the resident bytes it bounds. A boot without frac draws the stock splash.
 
 ## Upstream Omarchy Manual
 

@@ -1,10 +1,11 @@
 import QtQuick
 import QtQuick.Shapes
 
-// The Omarchy wordmark from logo.svg, shaded into five horizontal bands from
-// the theme's accent to match the shutdown icon (omarchy-theme-logo-colors).
-// Two thirds of the SVG's size puts its 15-unit pixels on a 10px grid (81x19),
-// about the 800px width of Plymouth's logo.png.
+// The frac lockup from logo.svg: the mark (the Gray-code seam of the cavity
+// cube in Schlegel view, opened at one rim edge as the fixed boundary cut) and
+// the monoline wordmark drawn in the same 34-unit stroke. It is one flat ink in
+// the theme's splash accent, with no shading. Two thirds of the 1215x285 source
+// gives the 810x190 box the splash and the startup cover centre.
 Item {
   id: logo
 
@@ -13,51 +14,26 @@ Item {
   width: 810
   height: 190
 
-  readonly property string wordmarkPath: "M720 120h-15v15h-14.998v14.999l-60.002.001v15.002l90-.002v.002h.002l-.002 89.998h-15v15h-13v15h-17v-89.998h-45v90l-45-.002v-89.998h-14.998v-30h14.998v-15.002h-14.998v-30.001h14.998v-75h15v-14.997h15v-15.002h105.002zm-90-.001h45v-74.997h-45z M105 30.002h15v14.997h15v180.001h-15v15h-15v15.002h-75v-15.002h-15v-15h-15v-180.001h15v-14.997h15v-15.002h75zm-60 194.998h45v-179.998h-45z M300 15h60v15h15v14.999h15v180.001h-15v15h-15v15h-15l-.004-209.998h-44.994v-.002h-.002v210.002h-45v-210h-44.998v179.997h-.002v30.003h-15v-15.002h-15v-15h-14.998v-180.001h14.998v-14.999h15v-15h60v-15h45z M555 225h-15v15h-15v15h-15v-105.001l-44.998.001v105.002h-45.002v-105.002h-15v-30.001h15v-75h15.002v-14.997h15v-15.002h105zm-89.998-105.001h44.998v-74.997h-44.998z M885 75h-15v15h-15v15h-15v-59.998h-45v179.998h45v-59.998h15v14.997h15v15.001h15v30h-15v15h-15v15.002l-105-.002v-210.001h14.998v-14.997h15.002v-15.002h105z M960 119.999h45v-104.999h15v15h15v14.999h15v75.001h15v15h-15v90h-15v15h-15v15h-15v-105h-45v105.002l-45-.002v-105h-30v-15h15v-15.001h15v-75h15v-14.997h15v-15.002h15z M1125 119.999h45v-104.999h15v15h15v15h15v180h-15v15h-15v15.002l-75-.002v-15h-15v-15h-15v-45.001h15v-14.997-.002h30v60h45v-75h-90v-105.001h15v-14.997h15v-15.002h15z"
+  readonly property string wordmarkPath: "M416.617 103.942L416.617 29.460A0.000 0.000 0 0 0 416.617 29.460L359.566 86.511A47.656 47.656 0 0 1 325.868 100.469L239.624 100.469A47.656 47.656 0 0 1 205.926 86.511L148.875 29.460A0.000 0.000 0 0 0 148.875 29.460L148.875 255.540A0.000 0.000 0 0 0 148.875 255.540L205.926 198.489A47.656 47.656 0 0 1 239.624 184.531L325.868 184.531A47.656 47.656 0 0 1 359.566 198.489L416.617 255.540A0.000 0.000 0 0 0 416.617 255.540L416.617 181.058A14.7302 14.7302 0 0 1 446.078 181.058L446.078 255.540A29.460 29.460 0 0 1 395.786 276.371L338.735 219.320A18.196 18.196 0 0 0 325.868 213.991L239.624 213.991A18.196 18.196 0 0 0 226.757 219.320L169.706 276.371A29.460 29.460 0 0 1 119.414 255.540L119.414 29.460A29.460 29.460 0 0 1 169.706 8.629L226.757 65.680A18.196 18.196 0 0 0 239.624 71.009L325.868 71.009A18.196 18.196 0 0 0 338.735 65.680L395.786 8.629A29.460 29.460 0 0 1 446.078 29.460L446.078 103.942A14.7302 14.7302 0 0 1 416.617 103.942ZM552.655 199.261L552.655 62.387A62.387 62.387 0 0 1 615.041 0L633.238 0A14.7302 14.7302 0 0 1 633.238 29.460L615.041 29.460A32.926 32.926 0 0 0 582.115 62.387L582.115 199.261A14.7302 14.7302 0 0 1 552.655 199.261ZM537.925 71.009L615.041 71.009A14.7302 14.7302 0 0 1 615.041 100.470L537.925 100.470A14.7302 14.7302 0 0 1 537.925 71.009ZM677.428 199.261L677.428 133.396A62.387 62.387 0 0 1 739.815 71.009L751.079 71.009A14.7302 14.7302 0 0 1 751.079 100.470L739.815 100.470A32.926 32.926 0 0 0 706.888 133.396L706.888 199.261A14.7302 14.7302 0 0 1 677.428 199.261ZM908.790 199.261L908.790 85.739A14.7302 14.7302 0 0 1 938.251 85.739L938.251 199.261A14.7302 14.7302 0 0 1 908.790 199.261ZM1070.046 113.948A42.030 42.030 0 0 0 997.172 142.500A42.030 42.030 0 0 0 1070.046 171.052A14.7302 14.7302 0 0 1 1091.665 191.065A71.491 71.491 0 0 1 967.711 142.500A71.491 71.491 0 0 1 1091.665 93.935A14.7302 14.7302 0 0 1 1070.046 113.948ZM938.251 142.500A71.491 71.491 0 0 1 795.269 142.500A71.491 71.491 0 0 1 938.251 142.500ZM908.790 142.500A42.030 42.030 0 0 0 824.730 142.500A42.030 42.030 0 0 0 908.790 142.500Z"
 
-  // Same five-step lightness and saturation curve as omarchy-theme-logo-colors,
-  // mapped onto the wordmark's 19-row pixel grid (rows 0..4, 5..6, 7..10, 11..13, 14..18).
-  readonly property var bands: {
-    const h = color.hslHue < 0 ? 0 : color.hslHue
-    const l = color.hslLightness
-    const s = color.hslSaturation
-    const mid = Math.max(0.45, Math.min(0.72, l))
-    return [
-      { start: 0, end: 5, color: Qt.hsla(h, s, Math.min(0.92, mid + (1 - mid) * 0.62), 1) },
-      { start: 5, end: 7, color: Qt.hsla(h, s, Math.min(0.84, mid + (1 - mid) * 0.30), 1) },
-      { start: 7, end: 11, color: Qt.hsla(h, s, mid, 1) },
-      { start: 11, end: 14, color: Qt.hsla(h, s * 0.65, Math.max(0.28, mid * 0.66), 1) },
-      { start: 14, end: 19, color: Qt.hsla(h, s * 0.50, Math.max(0.18, mid * 0.38), 1) }
-    ]
-  }
+  Shape {
+    width: logo.width
+    height: logo.height
+    // The lockup is curves, not the old pixel grid: the curve renderer smooths
+    // them on the GPU and the software backend falls back to antialiased paths.
+    preferredRendererType: Shape.CurveRenderer
+    antialiasing: true
 
-  Repeater {
-    model: logo.bands
+    ShapePath {
+      fillColor: logo.color
+      strokeColor: "transparent"
+      // Strokes overlap where letters join (the f's crossbar, the a's stem), so
+      // the outline relies on nonzero winding; the a's bowl is wound backwards.
+      fillRule: ShapePath.WindingFill
+      scale: Qt.size(logo.width / 1215, logo.height / 285)
 
-    Item {
-      required property var modelData
-
-      x: 0
-      y: logo.height * modelData.start / 19
-      width: logo.width
-      height: logo.height * modelData.end / 19 - y
-      clip: true
-
-      Shape {
-        y: -parent.y
-        width: logo.width
-        height: logo.height
-
-        ShapePath {
-          fillColor: modelData.color
-          strokeColor: "transparent"
-          fillRule: ShapePath.OddEvenFill
-          scale: Qt.size(logo.width / 1215, logo.height / 285)
-
-          PathSvg {
-            path: logo.wordmarkPath
-          }
-        }
+      PathSvg {
+        path: logo.wordmarkPath
       }
     }
   }

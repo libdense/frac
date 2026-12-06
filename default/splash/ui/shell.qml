@@ -43,6 +43,9 @@ ShellRoot {
   property real progress: 0
   // A boot hook's message, such as a snapshot restore's (see plymouth).
   property string message: ""
+  // frac's boot stages, which its BIOS hook ran before this splash started
+  // (default/initcpio/hooks/omarchy-softspace-bios), for Stages.qml.
+  property string stageLog: ""
 
   // The theme's colors, which systemd-stub handed over from the ESP.
   readonly property var colors: theme.colors
@@ -153,6 +156,14 @@ ShellRoot {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.message = text().trim()
+  }
+
+  FileView {
+    path: "/run/frac/boot-stages.log"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.stageLog = text()
   }
 
   // The request an unlock attempt is running for (see answer), as it was when
