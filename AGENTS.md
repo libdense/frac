@@ -1,8 +1,10 @@
-# `frac` Architectural Invariants (Read First)
+# `frac` architectural invariants (read first)
 
-- **Native Linux Means Zero Gate Simulation and Zero CPU Emulation:** `frac` runs Linux natively on bare-metal host CPU and GPU hardware across the full elastic Softspace manifold (`~10^15` bytes addressable) via `softspace_cavity`, `virtio_softspace`, and BIOS/UEFI Limine + `initcpio` 3-stage saturation (`SATURATE` -> `PROVE` -> `SETTLE`). Keep any legacy RV32IMA or junction-gate simulator isolated outside primary execution paths.
-- **Measured Readings Only:** Emit real hardware readings across BIOS hooks, CLI telemetry, and `receipts/FRAC-E2E-RECEIPT.json`. Never emit hardcoded synthetic fallback metrics as measurements.
-- **Full Hardware Capacity by Default:** Size active cavity volumes dynamically from live GPU/CPU capacity instead of capping execution at toy demo sizes.
+- **single continuity entry:** Enter through `colony-enter --status` (`mnemos` standing anchors -> `ctrlissues` company cursor -> `00-CONTROL/DIRECTIVES.md`).
+- **upstream primitive:** `frac` implements Regime 3 bare-metal Linux over `softspace` and `softerspace` under `Paper 2.2.0` (`290` Lean `4.35.0` declarations across `22` modules, Theorems `A0–A26`, DOI `10.5281/zenodo.24888654`) and IETF `draft-lmtlssss-softspace-01` (Submission `173818`).
+- **pure `softspace` reference corpus:** Consult `~/Projects/softspace-program-training-examples` (`01_pass_h_cavity.c`, `07_softspace_micro_vm.py`) for canonical Pass-H cavity overlay and reversible state-machine patterns.
+- **native Linux & full hardware capacity:** `frac` runs Linux natively on bare-metal host CPU and GPU hardware across the elastic `10^15`-byte `softspace` manifold (`softspace_cavity`, `virtio_softspace`, Limine + `initcpio` 3-stage `SATURATE` -> `PROVE` -> `SETTLE`). Size active cavity volumes dynamically from live GPU/CPU RAM with headroom guards (`frac/src/frac_metal_cavity.mm`). Emit measured hardware readings only across BIOS hooks, CLI telemetry, and `receipts/FRAC-E2E-RECEIPT.json`.
+- **lowercase brand, affirmative metrology & gate:** Keep all ecosystem names lowercase (`colony`, `colony.technology`, `softspace`, `softerspace`, `aquarius`, `denserender`, `particleaccelerator`, `minefield`, `frac`, `pricklypair`, `httpc`, `speedrunpapi`), frame statements affirmatively (`negative_control`, `state_mismatch`, `altered`, `nonconforming_peer`), and verify with `~/.local/bin/colony-invariant-gate` before committing.
 
 ---
 

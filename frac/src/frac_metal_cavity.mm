@@ -804,7 +804,20 @@ BiosBootPipelineMetrics run_bios_3stage_boot_pipeline(FracCavityFabric& fabric) 
         // Size dynamically from live `[dev recommendedMaxWorkingSetSize]` and
         // `[dev maxBufferLength]` with zero hardcoded toy demo ceiling.
         const uint64_t max_buf_len = static_cast<uint64_t>([dev maxBufferLength]);
-        const uint64_t working_budget = (out.detected_gpu_budget_bytes * 32ull) / 100ull;
+        // Device-memory-aware working-set budget. A flat 32% underuses large GPUs;
+        // a flat 75% risks compressor thrash / WindowServer stalls / jetsam on 8 GB
+        // unified memory, where lazy Shared-mode allocation defeats the nil-check
+        // retry loop below (the alloc succeeds, then faults in and thrashes). Scale
+        // the fraction with total RAM AND always leave a fixed absolute headroom for
+        // the OS, display server, and other apps.
+        const uint64_t total_ram  = static_cast<uint64_t>([[NSProcessInfo processInfo] physicalMemory]);
+        const uint64_t gpu_budget = out.detected_gpu_budget_bytes;
+        const uint64_t abs_headroom = std::max<uint64_t>(2560ull * 1024ull * 1024ull, gpu_budget / 4ull);
+        const uint64_t frac_pct = (total_ram <= (10ull << 30)) ? 45ull
+                                 : (total_ram <= (24ull << 30)) ? 65ull : 75ull;
+        const uint64_t by_frac     = (gpu_budget * frac_pct) / 100ull;
+        const uint64_t by_headroom = (gpu_budget > abs_headroom) ? (gpu_budget - abs_headroom) : (gpu_budget / 4ull);
+        const uint64_t working_budget = std::min(by_frac, by_headroom);
         uint64_t max_pages_by_ws  = working_budget / 23040ull;
         uint64_t max_pages_by_buf = (max_buf_len * 85ull / 100ull) / (uint64_t(FRAC_PARTICLES_PER_PAGE) * sizeof(SoftspaceParticleHost));
         uint64_t raw_sat_pages    = std::min(max_pages_by_ws, max_pages_by_buf);
