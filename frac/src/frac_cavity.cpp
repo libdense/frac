@@ -950,7 +950,11 @@ void EightTierMerkleTree::build_from_ram(const uint8_t* ram_16mb, double* elapse
         if (next_len == 0u) next_len = 1u;
         tier_nodes_[t + 1].resize(next_len);
         uint32_t label = FRAC_MERKLE_TIER_LABELS[t];
-        for (size_t g = 0; g < next_len; ++g) {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) if(next_len >= 64u)
+#endif
+        for (int64_t gi = 0; gi < static_cast<int64_t>(next_len); ++gi) {
+            size_t g = static_cast<size_t>(gi);
             size_t base = g * 4u;
             size_t cnt = std::min<size_t>(4u, cur.size() - base);
             tier_nodes_[t + 1][g] = hash_merkle_tier_node(label, &cur[base], cnt);
@@ -1017,8 +1021,11 @@ void EightTierMerkleTree::update_dirty_pages(const uint8_t* ram_16mb,
     std::sort(touched.begin(), touched.end());
     touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
 
-    for (size_t idx : touched) {
-        uint16_t ord = static_cast<uint16_t>(idx);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) if(touched.size() >= 8u)
+#endif
+    for (int64_t ti = 0; ti < static_cast<int64_t>(touched.size()); ++ti) {
+        uint16_t ord = static_cast<uint16_t>(touched[static_cast<size_t>(ti)]);
         HilbertLatticeAddress& addr = leaves_[ord];
         addr.ordinal = ord;
         hilbert_ordinal_to_xyz(ord, addr.xyz.data());

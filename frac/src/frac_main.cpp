@@ -582,6 +582,8 @@ static int cmd_llm(int argc, char** argv, const std::string& root_dir) {
     frac::FracNativeLlmConfig cfg{};
     cfg.model_path = root_dir + "/frac/fixtures/frac_tiny_llm.bin";
     bool json_out = false;
+    bool branches_set = false;
+    std::string policy_path;
 
     for (int i = 2; i < argc; ++i) {
         std::string a = argv[i];
@@ -589,9 +591,18 @@ static int cmd_llm(int argc, char** argv, const std::string& root_dir) {
         else if (a == "--prompt" && i + 1 < argc) cfg.prompt = argv[++i];
         else if (a == "--steps" && i + 1 < argc) cfg.steps = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--depth" && i + 1 < argc) cfg.metal_depth_D = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
-        else if (a == "--branches" && i + 1 < argc) cfg.ss2_branches = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--branches" && i + 1 < argc) { cfg.ss2_branches = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10)); branches_set = true; }
+        else if (a == "--policy" && i + 1 < argc) policy_path = argv[++i];
         else if (a == "--no-skills") cfg.enable_n2_skills = false;
         else if (a == "--json") { json_out = true; cfg.quiet_stdout = true; }
+    }
+    if (!policy_path.empty()) {
+        frac::ss2::OsPolicyParams pol{};
+        if (!frac::ss2::load_verified_os_policy(policy_path, &pol)) {
+            std::fprintf(stderr, "[frac llm] FAIL-CLOSED: invalid or tampered .n4ss policy: %s\n", policy_path.c_str());
+            return 1;
+        }
+        if (!branches_set) cfg.ss2_branches = static_cast<uint32_t>(pol.kv_branches);
     }
 
     frac::FracNativeLlmResult r = frac::run_native_llm_on_softspace(cfg);
@@ -828,7 +839,7 @@ static int cmd_swarm(int argc, char** argv) {
     auto res = frac::ss2::run_frac_ipr_hybrid_swarm(cfg);
     if (!cfg.quiet) {
         std::printf(
-            "\n=== frac v2.0 Zero-Leak SPLIT_TEST Results (8 unseen scenes, %d scout + %d N5 refine IPR rounds) ===\n"
+            "\n=== frac v2.1 Zero-Leak SPLIT_TEST Results (8 unseen scenes, %d scout + %d N5 refine IPR rounds) ===\n"
             "%-28s | %-16s | %-16s\n"
             "-----------------------------+------------------+-----------------\n"
             "%-28s | %8.2f         | %8.2f\n"
@@ -848,9 +859,9 @@ static int cmd_swarm(int argc, char** argv) {
             "%-28s | %7.1f us       | %7.1f us\n"
             "%-28s | %7.1f us       | %7.1f us\n"
             "%-28s | %+7.3f          | %+7.3f\n"
-            "\n[FRAC v2 PURE-SOFTSPACE AUDIT] disk_delta=%llu B (io_ok=%d) | MAC_err=%u | tamper=%u/%u | rollback_fail=%d | restore_err=%.3g | ku_merkle_parity=%d (%.1fx) | unfold=%s | sha256=%.16s | wall=%.1fs\n",
+            "\n[FRAC v2.1 PURE-SOFTSPACE AUDIT] disk_delta=%llu B (io_ok=%d) | MAC_err=%u | tamper=%u/%u | n3a_verifs=%u | n5_unfolds=%u | rollback_fail=%d | restore_err=%.3g | boot3=%.2fGB/s | ku_merkle_parity=%d (%.1fx) | unfold=%s | pol_rt=%d | sha256=%.16s | wall=%.1fs\n",
             res.tier3_rounds, res.tier2_rounds,
-            "Workload / Metric", "frac v2.0 (SS2)", "Plain/LegacyCtrl",
+            "Workload / Metric", "frac v2.1 (SS2)", "Plain/LegacyCtrl",
             "Composite Score", res.test_softspace.composite_score, res.test_control.composite_score,
             "W1 Compositor FPS", res.test_softspace.w1_fps, res.test_control.w1_fps,
             "W1 Frame PSNR", res.test_softspace.w1_psnr_db, res.test_control.w1_psnr_db,
@@ -870,9 +881,12 @@ static int cmd_swarm(int argc, char** argv) {
             "W6 Multi-Branch KV Gain", res.test_softspace.w6_kv_win_rate, res.test_control.w6_kv_win_rate,
             (unsigned long long)res.external_disk_bytes_delta, res.io_audit_available ? 1 : 0,
             res.pass_h_mac_errors, res.tamper_detected, res.tamper_attempts,
+            res.n3a_trit_verifications, res.n5_bit_exact_xor_unfolds,
             res.rollback_memcmp_failures, res.max_restore_abs_err,
+            res.boot_cal.stage3_settled_gbps,
             res.kernel_userspace_merkle_parity.ok ? 1 : 0, res.kernel_userspace_merkle_parity.speedup_x,
             res.history_unfold_to_mount_bit_exact ? "bit-exact" : "FAIL",
+            res.policy_roundtrip_verified ? 1 : 0,
             res.policy_sha256.c_str(), res.wall_time_s
         );
     }
@@ -881,22 +895,34 @@ static int cmd_swarm(int argc, char** argv) {
 
 static int cmd_pack(int argc, char** argv) {
     frac::ss2::PackConfig cfg{};
+    std::string policy_path;
+    bool chunk_set = false, mask_set = false;
     for (int i = 2; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--in" && i + 1 < argc) cfg.input_path = argv[++i];
         else if (a == "--out" && i + 1 < argc) cfg.output_path = argv[++i];
         else if (a == "--unpack") cfg.unpack = true;
-        else if (a == "--chunk-kb" && i + 1 < argc) cfg.chunk_kb = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
-        else if (a == "--mask" && i + 1 < argc) cfg.strategy_mask = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--chunk-kb" && i + 1 < argc) { cfg.chunk_kb = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10)); chunk_set = true; }
+        else if (a == "--mask" && i + 1 < argc) { cfg.strategy_mask = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10)); mask_set = true; }
+        else if (a == "--policy" && i + 1 < argc) policy_path = argv[++i];
         else if (a == "--quiet") cfg.quiet = true;
+    }
+    if (!policy_path.empty()) {
+        frac::ss2::OsPolicyParams pol{};
+        if (!frac::ss2::load_verified_os_policy(policy_path, &pol)) {
+            std::fprintf(stderr, "[frac pack] FAIL-CLOSED: invalid or tampered .n4ss policy: %s\n", policy_path.c_str());
+            return 1;
+        }
+        if (!chunk_set) cfg.chunk_kb = static_cast<uint32_t>(pol.cmp_chunk_kb);
+        if (!mask_set) cfg.strategy_mask = static_cast<uint32_t>(pol.cmp_strategy_mask);
     }
     auto r = frac::ss2::run_softspace_pack(cfg);
     std::printf(
-        "{\"ok\":%s,\"ram_only_bench\":%s,\"unpack_mode\":%s,\"sha256_exact\":%s,\"raw_bytes\":%llu,\"packed_bytes\":%llu,\"compression_ratio\":%.3f,\"encode_ms\":%.3f,\"decode_mbs\":%.1f,\"modes\":[%u,%u,%u,%u],\"disk_delta_bytes\":%llu,\"raw_sha256\":\"%s\"}\n",
+        "{\"ok\":%s,\"ram_only_bench\":%s,\"unpack_mode\":%s,\"sha256_exact\":%s,\"raw_bytes\":%llu,\"packed_bytes\":%llu,\"compression_ratio\":%.3f,\"encode_ms\":%.3f,\"decode_mbs\":%.1f,\"modes\":[%u,%u,%u,%u,%u],\"disk_delta_bytes\":%llu,\"raw_sha256\":\"%s\"}\n",
         r.ok ? "true" : "false", r.ram_only_bench ? "true" : "false", r.unpack_mode ? "true" : "false",
         r.sha256_exact ? "true" : "false", (unsigned long long)r.raw_bytes, (unsigned long long)r.packed_bytes,
         r.compression_ratio, r.encode_ms, r.decode_mbs,
-        r.mode_counts[0], r.mode_counts[1], r.mode_counts[2], r.mode_counts[3],
+        r.mode_counts[0], r.mode_counts[1], r.mode_counts[2], r.mode_counts[3], r.mode_counts[4],
         (unsigned long long)r.external_disk_bytes_delta, r.raw_sha256.c_str()
     );
     return r.ok ? 0 : 1;
@@ -904,15 +930,28 @@ static int cmd_pack(int argc, char** argv) {
 
 static int cmd_compositor(int argc, char** argv) {
     frac::compositor::CompositorConfig cfg{};
+    std::string policy_path;
+    bool tile_set = false;
     for (int i = 2; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--width" && i + 1 < argc) cfg.width = std::atoi(argv[++i]);
         else if (a == "--height" && i + 1 < argc) cfg.height = std::atoi(argv[++i]);
         else if (a == "--frames" && i + 1 < argc) cfg.frames = std::atoi(argv[++i]);
-        else if (a == "--tile" && i + 1 < argc) cfg.tile_px = std::atoi(argv[++i]);
+        else if (a == "--tile" && i + 1 < argc) { cfg.tile_px = std::atoi(argv[++i]); tile_set = true; }
+        else if (a == "--policy" && i + 1 < argc) policy_path = argv[++i];
         else if (a == "--ppm" && i + 1 < argc) cfg.ppm_out_path = argv[++i];
         else if (a == "--status-json" && i + 1 < argc) cfg.status_json_path = argv[++i];
         else if (a == "--skill" && i + 1 < argc) cfg.active_skill = argv[++i];
+    }
+    if (!policy_path.empty()) {
+        frac::ss2::OsPolicyParams pol{};
+        if (!frac::ss2::load_verified_os_policy(policy_path, &pol)) {
+            std::fprintf(stderr, "[frac compositor] FAIL-CLOSED: invalid or tampered .n4ss policy: %s\n", policy_path.c_str());
+            return 1;
+        }
+        if (!tile_set) cfg.tile_px = pol.comp_tile_px;
+        cfg.dirty_thresh = pol.comp_dirty_thresh;
+        cfg.scout_motion_thresh = pol.comp_scout_motion;
     }
     auto r = frac::compositor::run_compositor_benchmark(cfg);
     std::printf("%s\n", frac::compositor::compositor_result_to_json(r).c_str());
@@ -941,17 +980,33 @@ static int cmd_video(int argc, char** argv) {
 static int cmd_demo(int argc, char** argv, const std::string& root_dir) {
     std::string runtime_dir = "/run/frac";
     std::string out_mp4;
+    std::string policy_path;
     int vid_frames = 12;
     int vid_w = 640, vid_h = 360;
     for (int i = 2; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--runtime-dir" && i + 1 < argc) runtime_dir = argv[++i];
         else if (a == "--out-mp4" && i + 1 < argc) out_mp4 = argv[++i];
+        else if (a == "--policy" && i + 1 < argc) policy_path = argv[++i];
         else if (a == "--video-frames" && i + 1 < argc) vid_frames = std::atoi(argv[++i]);
         else if (a == "--1080p") { vid_w = 1920; vid_h = 1080; }
     }
+    frac::ss2::OsPolicyParams loaded_pol{};
+    bool has_pol = false;
+    if (!policy_path.empty()) {
+        if (!frac::ss2::load_verified_os_policy(policy_path, &loaded_pol)) {
+            std::fprintf(stderr, "[frac demo] FAIL-CLOSED: invalid or tampered .n4ss policy: %s\n", policy_path.c_str());
+            return 1;
+        }
+        has_pol = true;
+    }
     frac::compositor::CompositorConfig ccfg{};
     ccfg.status_json_path = runtime_dir + "/frac-softspace-status.json";
+    if (has_pol) {
+        ccfg.tile_px = loaded_pol.comp_tile_px;
+        ccfg.dirty_thresh = loaded_pol.comp_dirty_thresh;
+        ccfg.scout_motion_thresh = loaded_pol.comp_scout_motion;
+    }
     auto cres = frac::compositor::run_compositor_benchmark(ccfg);
 
     frac::compositor::VideoRenderConfig vcfg{};
@@ -959,6 +1014,10 @@ static int cmd_demo(int argc, char** argv, const std::string& root_dir) {
     auto vres = frac::compositor::run_pure_softspace_video_render(vcfg);
 
     frac::ss2::PackConfig pcfg{};
+    if (has_pol) {
+        pcfg.chunk_kb = static_cast<uint32_t>(loaded_pol.cmp_chunk_kb);
+        pcfg.strategy_mask = static_cast<uint32_t>(loaded_pol.cmp_strategy_mask);
+    }
     auto pres = frac::ss2::run_softspace_pack(pcfg);
 
     frac::ss2::MerkleParityReport mrep{};
@@ -966,7 +1025,8 @@ static int cmd_demo(int argc, char** argv, const std::string& root_dir) {
 
     frac::FracNativeLlmConfig lcfg{};
     lcfg.model_path = root_dir + "/frac/fixtures/frac_tiny_llm.bin";
-    lcfg.steps = 24u; lcfg.speculative_steps = 8u; lcfg.ss2_branches = 8u;
+    lcfg.steps = 24u; lcfg.speculative_steps = 8u;
+    lcfg.ss2_branches = has_pol ? static_cast<uint32_t>(loaded_pol.kv_branches) : 8u;
     lcfg.quiet_stdout = true; lcfg.verify_metal_on_checkpoint = false;
     auto lres = frac::run_native_llm_on_softspace(lcfg);
 
@@ -978,8 +1038,8 @@ static int cmd_demo(int argc, char** argv, const std::string& root_dir) {
     }
     bool ok = cres.ok && vres.ok && pres.ok && ku_ok && lres.ok;
     std::printf(
-        "{\"ok\":%s,\"runtime_dir\":\"%s\",\"compositor_bw_x\":%.2f,\"compositor_psnr_db\":%.2f,\"video_ipr_10k_ms\":%.2f,\"video_render_fps\":%.2f,\"pack_ratio_x\":%.3f,\"llm_branches\":%u,\"llm_n2_switch_us\":%.3f,\"merkle_ku_parity\":%s,\"merkle_speedup_x\":%.1f}\n",
-        ok ? "true" : "false", json_escape(runtime_dir).c_str(),
+        "{\"ok\":%s,\"runtime_dir\":\"%s\",\"policy_verified\":%s,\"compositor_bw_x\":%.2f,\"compositor_psnr_db\":%.2f,\"video_ipr_10k_ms\":%.2f,\"video_render_fps\":%.2f,\"pack_ratio_x\":%.3f,\"llm_branches\":%u,\"llm_n2_switch_us\":%.3f,\"merkle_ku_parity\":%s,\"merkle_speedup_x\":%.1f}\n",
+        ok ? "true" : "false", json_escape(runtime_dir).c_str(), has_pol ? "true" : "false",
         cres.bandwidth_reduction, cres.psnr_db, vres.ipr_10k_ms, vres.render_fps,
         pres.compression_ratio, lres.ss2_branches_evaluated, lres.n2_skill_switch_us,
         ku_ok ? "true" : "false", mrep.speedup_x
@@ -1250,9 +1310,9 @@ static int cmd_verify(int argc, char** argv, const std::string& root_dir) {
     js << "{\n"
        << "  \"schema\": \"colony.frac.softspace-linux.native-e2e.v4\",\n"
        << "  \"project\": \"frac\",\n"
-       << "  \"codename\": \"Ho Krater e Monas (Softspace^2 v2.0)\",\n"
+       << "  \"codename\": \"Ho Krater e Monas (Softspace^2 v2.1)\",\n"
        << "  \"base\": \"omacom/omarchy\",\n"
-       << "  \"branch\": \"feat/softspace2-v2-upgrade\",\n"
+       << "  \"branch\": \"feat/softspace2-ipr-swarm-upgrade\",\n"
        << "  \"timestamp_utc\": \"" << iso8601_utc_now() << "\",\n"
        << "  \"provenance_tag\": \"measured\",\n"
        << "  \"execution_model\": {\n"

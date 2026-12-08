@@ -330,9 +330,17 @@ static bool lz_decode_safe(const uint8_t* in, size_t n, uint8_t* out, size_t out
             if (len == 0u || i >= n) return false;
             size_t dist = in[i++];
             if (dist == 0u || dist > o || o + len > out_cap) return false;
-            for (size_t k = 0u; k < len; ++k) {
-                out[o] = out[o - dist];
-                o++;
+            if (dist >= len) {
+                std::memcpy(out + o, out + o - dist, len);
+                o += len;
+            } else if (dist == 1u) {
+                std::memset(out + o, out[o - 1u], len);
+                o += len;
+            } else {
+                for (size_t k = 0u; k < len; ++k) {
+                    out[o] = out[o - dist];
+                    o++;
+                }
             }
         } else {
             size_t lit = h;
@@ -340,6 +348,110 @@ static bool lz_decode_safe(const uint8_t* in, size_t n, uint8_t* out, size_t out
             std::memcpy(out + o, in + i, lit);
             i += lit;
             o += lit;
+        }
+    }
+    *out_len = o;
+    return true;
+}
+
+static inline uint32_t lz12_hash4(const uint8_t* p) {
+    uint32_t v = 0u;
+    std::memcpy(&v, p, sizeof(v));
+    return (v * 2654435761u) >> 20u; // 12-bit hash (4,096 slots)
+}
+
+/* Mode 4: LZ12 (4 KiB sliding window, 2-byte short match [len 4..10], 3-byte long match [len 11..266]) */
+static size_t lz12_encode(const uint8_t* in, size_t n, uint8_t* out) {
+    int head[4096];
+    std::memset(head, -1, sizeof(head));
+    size_t i = 0u, o = 0u;
+    size_t lit_start = 0u;
+
+    auto flush_literals = [&](size_t end_pos) {
+        while (lit_start < end_pos) {
+            size_t chunk = std::min<size_t>(128u, end_pos - lit_start);
+            out[o++] = static_cast<uint8_t>(chunk - 1u); // 0x00..0x7F -> 1..128 literals
+            std::memcpy(out + o, in + lit_start, chunk);
+            o += chunk;
+            lit_start += chunk;
+        }
+    };
+
+    while (i + 4u <= n) {
+        uint32_t h = lz12_hash4(in + i);
+        int prev = head[h];
+        head[h] = static_cast<int>(i);
+        if (prev >= 0) {
+            size_t dist = i - static_cast<size_t>(prev);
+            if (dist >= 1u && dist <= 4096u && std::memcmp(in + prev, in + i, 4u) == 0) {
+                size_t len = 4u;
+                const size_t max_len = std::min<size_t>(266u, n - i);
+                while (len + 8u <= max_len &&
+                       std::memcmp(in + static_cast<size_t>(prev) + len, in + i + len, 8u) == 0) {
+                    len += 8u;
+                }
+                while (len < max_len && in[static_cast<size_t>(prev) + len] == in[i + len]) {
+                    len++;
+                }
+                flush_literals(i);
+                size_t dm1 = dist - 1u;
+                if (len <= 10u) {
+                    out[o++] = static_cast<uint8_t>(0x80u | ((len - 4u) << 4u) | ((dm1 >> 8u) & 0x0Fu));
+                    out[o++] = static_cast<uint8_t>(dm1 & 0xFFu);
+                } else {
+                    out[o++] = static_cast<uint8_t>(0xF0u | ((dm1 >> 8u) & 0x0Fu));
+                    out[o++] = static_cast<uint8_t>(dm1 & 0xFFu);
+                    out[o++] = static_cast<uint8_t>(len - 11u);
+                }
+                // Index one interior position for better match chaining on long repeats
+                if (i + 2u + 4u <= n) {
+                    head[lz12_hash4(in + i + 2u)] = static_cast<int>(i + 2u);
+                }
+                i += len;
+                lit_start = i;
+                continue;
+            }
+        }
+        i++;
+    }
+    flush_literals(n);
+    return o;
+}
+
+static bool lz12_decode_safe(const uint8_t* in, size_t n, uint8_t* out, size_t out_cap, size_t* out_len) {
+    size_t i = 0u, o = 0u;
+    while (i < n) {
+        uint8_t tag = in[i++];
+        if (tag < 0x80u) {
+            size_t lit = static_cast<size_t>(tag) + 1u;
+            if (i + lit > n || o + lit > out_cap) return false;
+            std::memcpy(out + o, in + i, lit);
+            i += lit;
+            o += lit;
+        } else {
+            if (i >= n) return false;
+            size_t len_code = (tag >> 4u) & 7u;
+            size_t dist_hi = tag & 0x0Fu;
+            size_t dist_lo = in[i++];
+            size_t dist = ((dist_hi << 8u) | dist_lo) + 1u;
+            size_t len = len_code + 4u;
+            if (len_code == 7u) {
+                if (i >= n) return false;
+                len = 11u + static_cast<size_t>(in[i++]);
+            }
+            if (dist == 0u || dist > o || o + len > out_cap) return false;
+            if (dist >= len) {
+                std::memcpy(out + o, out + o - dist, len);
+                o += len;
+            } else if (dist == 1u) {
+                std::memset(out + o, out[o - 1u], len);
+                o += len;
+            } else {
+                for (size_t k = 0u; k < len; ++k) {
+                    out[o] = out[o - dist];
+                    o++;
+                }
+            }
         }
     }
     *out_len = o;
@@ -486,7 +598,7 @@ static void init_default_policy(float raw[kPolicyFloats]) {
     raw[0] = 0.50f; raw[1] = 0.20f; raw[2] = 0.45f; raw[3] = 0.15f;
     raw[4] = 0.10f; raw[5] = 0.45f; raw[6] = 0.65f; raw[7] = 0.50f;
     raw[8] = 0.70f; raw[9] = 0.70f; raw[10] = 0.70f; raw[11] = 0.50f;
-    raw[12] = 0.50f; raw[13] = 0.50f; raw[14] = 0.60f;
+    raw[12] = 0.50f; raw[13] = 0.50f; raw[14] = 0.60f; raw[15] = 0.70f;
 }
 
 static void decode_policy(const float raw[kPolicyFloats], int use_softspace, OsPolicyParams* p) {
@@ -505,6 +617,7 @@ static void decode_policy(const float raw[kPolicyFloats], int use_softspace, OsP
     if (raw[8]  > 0.35f) mask |= 2;
     if (raw[9]  > 0.35f) mask |= 4;
     if (raw[10] > 0.35f) mask |= 8;
+    if (raw[15] > 0.35f) mask |= 16;
     p->cmp_strategy_mask  = mask;
     p->cmp_chunk_kb       = kChunks[clampi(static_cast<int>(clampf(raw[11], 0.0f, 0.999f) * 3.0f), 0, 2)];
     p->ipc_batch_blocks   = 1 + clampi(static_cast<int>(clampf(raw[12], 0.0f, 0.999f) * 16.0f), 0, 15);
@@ -742,8 +855,12 @@ static void run_w2_snapshots(const OsPolicyParams* p, uint64_t seed, bool full_m
             size_t n_edit = (n_blocks / 25u) ? (n_blocks / 25u) : 1u;
             for (size_t k = 0u; k < n_edit; ++k) {
                 size_t b = static_cast<size_t>(xorshift64(&r) % n_blocks);
-                for (size_t i = 0u; i < FRAC_N4_BLOCK; ++i) {
-                    mut[b * FRAC_N4_BLOCK + i] += (urand(&r) - 0.5f) * 0.25f;
+                for (int g = 0; g < p->snap_block_group && b + static_cast<size_t>(g) < n_blocks; ++g) {
+                    size_t bb = b + static_cast<size_t>(g);
+                    float mag = (g == 0) ? 0.25f : 0.008f;
+                    for (size_t i = 0u; i < FRAC_N4_BLOCK; ++i) {
+                        mut[bb * FRAC_N4_BLOCK + i] += (urand(&r) - 0.5f) * mag;
+                    }
                 }
             }
             double ts0 = wall_now_sec();
@@ -1030,7 +1147,11 @@ static void run_w5_ipc_sandbox(const OsPolicyParams* p, uint64_t seed, bool full
             const bool attack = ((k % 4) == 3);
             if (attack) {
                 size_t tb = static_cast<size_t>(xorshift64(&r) % n_blocks);
-                msg.outer[tb * 4u].c1 ^= 0x00000400u;
+                if ((k & 4) == 0) {
+                    msg.outer[tb * 4u].c1 ^= 0x00000400u;
+                } else {
+                    msg.inner[tb * 4u + 1u].c2 ^= 0x00000010u;
+                }
                 tamper_try++;
             }
             uint32_t bad = 0u;
@@ -1038,6 +1159,15 @@ static void run_w5_ipc_sandbox(const OsPolicyParams* p, uint64_t seed, bool full
             for (size_t b0 = 0u; b0 < n_blocks; b0 += bstep) {
                 size_t b1 = std::min(b0 + bstep, n_blocks);
                 uint32_t bbad = 0u;
+                // Fail-closed batch MAC32 + prefix + trit + parity pre-gate before FWHT32 decode
+                for (size_t blk = b0; blk < b1; ++blk) {
+                    bbad += frac_n4_verify_block_mac(&msg.outer[blk * 4u], &msg.inner[blk * 4u],
+                                                     static_cast<uint32_t>(blk));
+                }
+                if (bbad > 0u) {
+                    bad += bbad;
+                    break;
+                }
                 for (size_t blk = b0; blk < b1; ++blk) {
                     bbad += frac_n4_decode_block(&msg.outer[blk * 4u], &msg.inner[blk * 4u],
                                                  static_cast<uint32_t>(blk),
@@ -1446,15 +1576,15 @@ bool softspace_pack_buffer(
     uint32_t chunk_kb,
     uint32_t strategy_mask,
     std::vector<uint8_t>& packed_out,
-    uint32_t mode_counts_out[4],
+    uint32_t mode_counts_out[5],
     double* encode_ms_out
 ) {
     if (raw_len > 0u && !raw_data) return false;
     const uint32_t clamped_kb = (chunk_kb == 4u || chunk_kb == 8u || chunk_kb == 16u) ? chunk_kb : 8u;
     const size_t chunk_bytes = static_cast<size_t>(clamped_kb) * 1024u;
-    const uint32_t eff_mask = (strategy_mask & 0xFu) ? (strategy_mask & 0xFu) : 1u;
+    const uint32_t eff_mask = (strategy_mask & 0x1Fu) ? (strategy_mask & 0x1Fu) : 1u;
 
-    uint32_t local_counts[4]{0u, 0u, 0u, 0u};
+    uint32_t local_counts[5]{0u, 0u, 0u, 0u, 0u};
     const uint32_t num_chunks = (raw_len == 0u)
         ? 0u
         : static_cast<uint32_t>((raw_len + chunk_bytes - 1u) / chunk_bytes);
@@ -1486,14 +1616,11 @@ bool softspace_pack_buffer(
         const size_t clen = std::min(chunk_bytes, raw_len - off);
         const uint8_t* in = raw_data + off;
 
-        uint8_t h_in[32];
-        frac_sha256_oneshot(in, clen, h_in);
-
         size_t best_sz = static_cast<size_t>(-1);
         uint8_t best_mode = 0u;
 
-        // Race raw | RLE | Delta+RLE | LZ-hash in isolated N5 RAM buffers
-        for (int mode = 0; mode < 4; ++mode) {
+        // Race raw | RLE | Delta+RLE | LZ8 | LZ12 (4 KiB window) in isolated N5 RAM buffers
+        for (int mode = 0; mode < 5; ++mode) {
             if (!(eff_mask & (1u << mode))) continue;
             size_t csz = 0u;
             if (mode == 0) {
@@ -1505,8 +1632,10 @@ bool softspace_pack_buffer(
                 delta_buf[0] = in[0];
                 for (size_t i = 1u; i < clen; ++i) delta_buf[i] = static_cast<uint8_t>(in[i] - in[i - 1u]);
                 csz = rle_encode(delta_buf.data(), clen, cand_buf.data());
-            } else {
+            } else if (mode == 3) {
                 csz = lz_encode(in, clen, cand_buf.data());
+            } else {
+                csz = lz12_encode(in, clen, cand_buf.data());
             }
             if (csz < best_sz) {
                 best_sz = csz;
@@ -1515,34 +1644,30 @@ bool softspace_pack_buffer(
             }
         }
 
-        // Verify SHA-256 exactness of winning N5 candidate in RAM before emitting compact raw bytes
-        size_t dec_len = 0u;
-        bool dec_ok = false;
-        if (best_mode == 0u) {
-            std::memcpy(verify_buf.data(), best_buf.data(), best_sz);
-            dec_len = best_sz;
-            dec_ok = true;
-        } else if (best_mode == 1u) {
-            dec_ok = rle_decode_safe(best_buf.data(), best_sz, verify_buf.data(), clen, &dec_len);
-        } else if (best_mode == 2u) {
-            dec_ok = rle_decode_safe(best_buf.data(), best_sz, verify_buf.data(), clen, &dec_len);
-            if (dec_ok) {
-                for (size_t i = 1u; i < dec_len; ++i) {
-                    verify_buf[i] = static_cast<uint8_t>(verify_buf[i] + verify_buf[i - 1u]);
+        // Verify bit-exact round-trip of winning N5 candidate in RAM before emitting compact raw bytes
+        if (best_mode != 0u) {
+            size_t dec_len = 0u;
+            bool dec_ok = false;
+            if (best_mode == 1u) {
+                dec_ok = rle_decode_safe(best_buf.data(), best_sz, verify_buf.data(), clen, &dec_len);
+            } else if (best_mode == 2u) {
+                dec_ok = rle_decode_safe(best_buf.data(), best_sz, verify_buf.data(), clen, &dec_len);
+                if (dec_ok) {
+                    for (size_t i = 1u; i < dec_len; ++i) {
+                        verify_buf[i] = static_cast<uint8_t>(verify_buf[i] + verify_buf[i - 1u]);
+                    }
                 }
+            } else if (best_mode == 3u) {
+                dec_ok = lz_decode_safe(best_buf.data(), best_sz, verify_buf.data(), clen, &dec_len);
+            } else if (best_mode == 4u) {
+                dec_ok = lz12_decode_safe(best_buf.data(), best_sz, verify_buf.data(), clen, &dec_len);
             }
-        } else {
-            dec_ok = lz_decode_safe(best_buf.data(), best_sz, verify_buf.data(), clen, &dec_len);
-        }
-        uint8_t h_ver[32];
-        if (dec_ok && dec_len == clen) {
-            frac_sha256_oneshot(verify_buf.data(), dec_len, h_ver);
-        }
-        if (!dec_ok || dec_len != clen || std::memcmp(h_in, h_ver, 32u) != 0) {
-            // Fail-closed fallback to exact raw bytes
-            best_mode = 0u;
-            best_sz = clen;
-            std::memcpy(best_buf.data(), in, clen);
+            if (!dec_ok || dec_len != clen || std::memcmp(verify_buf.data(), in, clen) != 0) {
+                // Fail-closed fallback to exact raw bytes
+                best_mode = 0u;
+                best_sz = clen;
+                std::memcpy(best_buf.data(), in, clen);
+            }
         }
 
         local_counts[best_mode]++;
@@ -1555,7 +1680,7 @@ bool softspace_pack_buffer(
     }
 
     if (mode_counts_out) {
-        for (int i = 0; i < 4; ++i) mode_counts_out[i] = local_counts[i];
+        for (int i = 0; i < 5; ++i) mode_counts_out[i] = local_counts[i];
     }
     if (encode_ms_out) {
         *encode_ms_out = (wall_now_sec() - t0) * 1e3;
@@ -1614,6 +1739,8 @@ bool softspace_unpack_buffer(
             }
         } else if (mode == 3u) {
             ok = lz_decode_safe(payload, payload_len, dst, raw_chunk_len, &dsz);
+        } else if (mode == 4u) {
+            ok = lz12_decode_safe(payload, payload_len, dst, raw_chunk_len, &dsz);
         } else {
             return false;
         }
@@ -1911,6 +2038,72 @@ bool verify_kernel_userspace_merkle_parity(MerkleParityReport* report_out) {
     return rep.ok;
 }
 
+static constexpr uint8_t kN4ssPolicyMagic[8] = {'S','S','O','S','N','4','V','1'};
+static constexpr size_t  kN4ssPolicyBytes    = 8u + 8u * sizeof(FracParticle16) + 32u;
+
+static bool verify_and_decode_n4ss_bytes(
+    const uint8_t* data,
+    size_t len,
+    OsPolicyParams* out_policy,
+    std::string* sha256_out,
+    uint32_t* prov_trit_out
+) {
+    if (!data || len != kN4ssPolicyBytes) return false;
+    if (std::memcmp(data, kN4ssPolicyMagic, 8u) != 0) return false;
+
+    const size_t body_len = 8u + 8u * sizeof(FracParticle16);
+    uint8_t dig[32];
+    frac_sha256_oneshot(data, body_len, dig);
+    uint8_t diff = 0u;
+    for (size_t i = 0u; i < 32u; ++i) {
+        diff |= static_cast<uint8_t>(dig[i] ^ data[body_len + i]);
+    }
+    if (diff != 0u) return false;
+
+    FracParticle16 po[4], pi[4];
+    std::memcpy(po, data + 8u, 4u * sizeof(FracParticle16));
+    std::memcpy(pi, data + 8u + 4u * sizeof(FracParticle16), 4u * sizeof(FracParticle16));
+
+    float w_dec[kPolicyFloats];
+    uint32_t prov_trit = 99u;
+    if (frac_n4_decode_block(po, pi, 0u, w_dec, &prov_trit) != 0u) {
+        return false;
+    }
+    // Reject unverified PROPOSED staging slabs fail-closed (allow BASE=0 or VERIFIED=2)
+    if (prov_trit != FRAC_N3A_PROV_VERIFIED && prov_trit != FRAC_N3A_PROV_BASE) {
+        return false;
+    }
+    if (out_policy) {
+        decode_policy(w_dec, 1, out_policy);
+    }
+    if (sha256_out) {
+        char hex[65];
+        frac_hex_encode(dig, 32u, hex);
+        *sha256_out = std::string(hex);
+    }
+    if (prov_trit_out) {
+        *prov_trit_out = prov_trit;
+    }
+    return true;
+}
+
+bool load_verified_os_policy(
+    const std::string& path,
+    OsPolicyParams* out_policy,
+    std::string* sha256_out,
+    uint32_t* prov_trit_out
+) {
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    if (!f) return false;
+    const size_t sz = static_cast<size_t>(f.tellg());
+    if (sz != kN4ssPolicyBytes) return false;
+    f.seekg(0);
+    uint8_t buf[kN4ssPolicyBytes];
+    f.read(reinterpret_cast<char*>(buf), static_cast<std::streamsize>(sz));
+    if (!f) return false;
+    return verify_and_decode_n4ss_bytes(buf, sz, out_policy, sha256_out, prov_trit_out);
+}
+
 // ============================================================================
 // Public API 3: Full Two-Speed Pure-Softspace IPR Hybrid Swarm (`frac swarm`)
 // ============================================================================
@@ -1964,6 +2157,9 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
 
     uint32_t mac_err = res.boot_cal.mac_errors;
     uint32_t tamper_att = 0u, tamper_det = 0u;
+    uint32_t n3a_verifs = 0u;
+    uint32_t n5_tentative_commits = 0u;
+    uint32_t n5_bit_exact_unfolds = 0u;
     int rollback_memcmp_fail = 0;
     double max_restore_err = 0.0;
 
@@ -1974,9 +2170,10 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
     mac_err += frac_n4_slab_decode_all(&root, w_master, 1);
     frac_n4_slab_copy(&root0, &root);
 
+    const uint64_t scout_rng_base = cfg.seed ^ 0xA5A55A5A12345678ull;
     uint64_t rng = cfg.seed ^ 0xA5A55A5A12345678ull;
 
-    // ---- STAGE 1: Tier-3 N2 Scout IPR Rounds on real SPLIT_VAL slice ----
+    // ---- STAGE 1: Parallel Deterministic Tier-3 Zero-Copy N2 Scout IPR Waves ----
     double t_s1 = wall_now_sec();
     float fin_w[kMaxFinalists][kPolicyFloats];
     double fin_sc[kMaxFinalists];
@@ -1988,56 +2185,82 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
     mac_err += frac_n4_slab_decode_all(&root, w_scout, 0); // 1.00x Scout outer slab read
     const uint8_t touch1[1] = {1u};
     double best_scout_score = -1e9;
+    constexpr int kScoutWave = 16;
 
-    for (int r = 0; r < n_scouts; ++r) {
-        if (r == 0) {
-            std::memcpy(w_cand, w_scout, sizeof(w_cand));
-        } else {
-            const float* base_p = (r < (n_scouts * 2) / 5 || fin_sc[0] < -1e8)
-                ? w_scout : fin_w[r % kMaxFinalists];
-            float step = (r < (n_scouts * 2) / 5)
-                ? 0.50f : (0.18f * (1.0f - 0.6f * static_cast<float>(r) / static_cast<float>(n_scouts)));
-            for (size_t j = 0u; j < kPolicyFloats; ++j) {
-                w_cand[j] = clampf(base_p[j] + (urand(&rng) * 2.0f - 1.0f) * step, 0.0f, 1.0f);
+    for (int w0 = 0; w0 < n_scouts; w0 += kScoutWave) {
+        const int w1 = std::min(w0 + kScoutWave, n_scouts);
+        const int wn = w1 - w0;
+        float wave_cand[kScoutWave][kPolicyFloats];
+        float wave_dec[kScoutWave][kPolicyFloats];
+        WorkloadSuiteMetrics wave_bm[kScoutWave]{};
+        uint32_t wave_mac[kScoutWave]{};
+        uint32_t wave_n3a[kScoutWave]{};
+
+        for (int wi = 0; wi < wn; ++wi) {
+            const int r = w0 + wi;
+            if (r == 0) {
+                std::memcpy(wave_cand[wi], w_scout, sizeof(wave_cand[wi]));
+            } else {
+                const float* base_p = (r < (n_scouts * 2) / 5 || fin_sc[0] < -1e8)
+                    ? w_scout : fin_w[r % kMaxFinalists];
+                const float step = (r < (n_scouts * 2) / 5)
+                    ? 0.50f : (0.18f * (1.0f - 0.6f * static_cast<float>(r) / static_cast<float>(n_scouts)));
+                uint64_t srng = splitmix64(scout_rng_base ^ (static_cast<uint64_t>(r) * 0x9E3779B97F4A7C15ull)) | 1ull;
+                for (size_t j = 0u; j < kPolicyFloats; ++j) {
+                    wave_cand[wi][j] = clampf(base_p[j] + (urand(&srng) * 2.0f - 1.0f) * step, 0.0f, 1.0f);
+                }
             }
         }
 
-        // Zero-copy N2 candidate overlay over immutable N4 root
-        FracXorOverlay ov{};
-        mac_err += frac_n4_ov_build(&ov, &root, w_cand, touch1, FRAC_N3A_PROV_PROPOSED, static_cast<uint32_t>(r + 1));
-        frac_n4_slab_copy(&snap, &root);
-        frac_n4_ov_toggle(&root, &ov);
-        float w_dec[kPolicyFloats];
-        mac_err += frac_n4_slab_decode_all(&root, w_dec, 0);
-        frac_n4_ov_toggle(&root, &ov);
-        if (!frac_n4_slab_equal(&root, &snap)) rollback_memcmp_fail++;
-        frac_n4_ov_free(&ov);
+        // True lock-free zero-copy N2 virtual sub-cavities over shared immutable N4 root
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+        for (int wi = 0; wi < wn; ++wi) {
+            const int r = w0 + wi;
+            FracXorOverlay ov{};
+            uint32_t l_mac = frac_n4_ov_build(&ov, &root, wave_cand[wi], touch1,
+                                              FRAC_N3A_PROV_PROPOSED, static_cast<uint32_t>(r + 1));
+            uint32_t prov_trit = 99u;
+            l_mac += frac_n4_slab_decode_with_ov(&root, &ov, wave_dec[wi], 0, &prov_trit);
+            if (prov_trit != FRAC_N3A_PROV_PROPOSED) l_mac++;
+            frac_n4_ov_free(&ov);
 
-        OsPolicyParams pol{};
-        decode_policy(w_dec, 1, &pol);
-        WorkloadSuiteMetrics bm{};
-        eval_os_suite(&pol, val_scout_seeds, 1, false, cose_key, &bm);
-        mac_err += bm.mac_errors;
-        tamper_att += bm.tamper_attempts;
-        tamper_det += bm.tamper_detected;
-        rollback_memcmp_fail += bm.rollback_fail;
-        if (bm.max_restore_err > max_restore_err) max_restore_err = bm.max_restore_err;
-
-        if (bm.composite_score > best_scout_score) best_scout_score = bm.composite_score;
-        int worst = 0;
-        for (int k = 1; k < kMaxFinalists; ++k) {
-            if (fin_sc[k] < fin_sc[worst]) worst = k;
-        }
-        if (bm.composite_score > fin_sc[worst]) {
-            fin_sc[worst] = bm.composite_score;
-            std::memcpy(fin_w[worst], w_dec, sizeof(w_dec));
+            OsPolicyParams pol{};
+            decode_policy(wave_dec[wi], 1, &pol);
+            eval_os_suite(&pol, val_scout_seeds, 1, false, cose_key, &wave_bm[wi]);
+            wave_mac[wi] = l_mac + wave_bm[wi].mac_errors;
+            wave_n3a[wi] = (prov_trit == FRAC_N3A_PROV_PROPOSED) ? 1u : 0u;
         }
 
-        if ((r + 1) % 250 == 0 || (r + 1) == n_scouts) {
-            logger.printf_line("[Tier-3 N2 Scout R%04d/%04d] best_val_score=%.4f | MAC_err=%u | tamper=%u/%u\n",
-                               r + 1, n_scouts, best_scout_score, mac_err, tamper_det, tamper_att);
+        for (int wi = 0; wi < wn; ++wi) {
+            const int r = w0 + wi;
+            const auto& bm = wave_bm[wi];
+            mac_err += wave_mac[wi];
+            n3a_verifs += wave_n3a[wi];
+            tamper_att += bm.tamper_attempts;
+            tamper_det += bm.tamper_detected;
+            rollback_memcmp_fail += bm.rollback_fail;
+            if (bm.max_restore_err > max_restore_err) max_restore_err = bm.max_restore_err;
+
+            if (bm.composite_score > best_scout_score) best_scout_score = bm.composite_score;
+            int worst = 0;
+            for (int k = 1; k < kMaxFinalists; ++k) {
+                if (fin_sc[k] < fin_sc[worst]) worst = k;
+            }
+            if (bm.composite_score > fin_sc[worst]) {
+                fin_sc[worst] = bm.composite_score;
+                std::memcpy(fin_w[worst], wave_dec[wi], sizeof(fin_w[worst]));
+            }
+            if ((r + 1) % 250 == 0 || (r + 1) == n_scouts) {
+                logger.printf_line("[Tier-3 N2 Scout R%04d/%04d] best_val_score=%.4f | MAC_err=%u | tamper=%u/%u\n",
+                                   r + 1, n_scouts, best_scout_score, mac_err, tamper_det, tamper_att);
+            }
         }
     }
+    // Verify immutable N4 root was 100% untouched across all parallel zero-copy N2 scouts
+    if (!frac_n4_slab_equal(&root, &root0)) rollback_memcmp_fail++;
+
     res.tier3_rounds = n_scouts;
     res.tier3_best_val_score = best_scout_score;
     res.tier3_finalists_promoted = kMaxFinalists;
@@ -2056,7 +2279,7 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
         }
     }
 
-    // ---- STAGE 2: Tier-2 N5 Cavity Refinement IPR Rounds on Full SPLIT_VAL ----
+    // ---- STAGE 2: Tier-2 N5 Cavity Refinement (Tentative Reversible XOR Commit + Bit-Exact Unfold) ----
     double t_s2 = wall_now_sec();
     OsPolicyParams inc_pol{};
     decode_policy(w_master, 1, &inc_pol);
@@ -2082,11 +2305,20 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
             }
         }
 
-        // Stage inside isolated N5 cavity, seal to N4 Master, gate strictly on SPLIT_VAL
+        // Stage inside isolated N5 cavity (N3a trit = PROPOSED=1), apply tentative XOR commit to root,
+        // gate strictly on full SPLIT_VAL, then either promote trit 1->2 or unfold bit-exact!
         frac_n4_slab_copy(&snap, &root);
         mac_err += frac_n4_slab_seal_all(&stage, w_cand, FRAC_N3A_PROV_PROPOSED, root.epoch + 1u);
+        if (frac_n4_slab_install(&root, &stage, &hist) != 0) {
+            rollback_memcmp_fail++;
+        }
+        n5_tentative_commits++;
+
         float w_staged[kPolicyFloats];
-        mac_err += frac_n4_slab_decode_all(&stage, w_staged, 1);
+        uint32_t staged_trit = 99u;
+        mac_err += frac_n4_decode_block(root.outer, root.inner, 0u, w_staged, &staged_trit);
+        if (staged_trit == FRAC_N3A_PROV_PROPOSED) n3a_verifs++;
+        else mac_err++;
 
         OsPolicyParams cpol{};
         decode_policy(w_staged, 1, &cpol);
@@ -2099,15 +2331,26 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
         if (cval.max_restore_err > max_restore_err) max_restore_err = cval.max_restore_err;
 
         if (cval.composite_score > inc_val.composite_score + 1e-4) {
-            // Promote N3a trit 1 -> 2 and install via reversible XOR commit
+            // Unfold tentative PROPOSED delta back to snap, promote N3a trit 1->2, commit verified XOR delta
+            if (frac_n4_hist_unfold_one(&root, &hist) != 0 || !frac_n4_slab_equal(&root, &snap)) {
+                rollback_memcmp_fail++;
+            }
             mac_err += frac_n4_slab_seal_all(&stage, w_staged, FRAC_N3A_PROV_VERIFIED, root.epoch + 1u);
-            (void)frac_n4_slab_install(&root, &stage, &hist);
-            mac_err += frac_n4_slab_decode_all(&root, w_master, 1);
+            if (frac_n4_slab_install(&root, &stage, &hist) != 0) {
+                rollback_memcmp_fail++;
+            }
+            uint32_t ver_trit = 99u;
+            mac_err += frac_n4_decode_block(root.outer, root.inner, 0u, w_master, &ver_trit);
+            if (ver_trit == FRAC_N3A_PROV_VERIFIED) n3a_verifs++;
+            else mac_err++;
             inc_val = cval;
             t2_commits++;
         } else {
-            // Strict O(1) unfold: verify root untouched bit-exact
-            if (!frac_n4_slab_equal(&root, &snap)) rollback_memcmp_fail++;
+            // Real reversible XOR unfold of rejected N5 cavity back to bit-exact prior root!
+            if (frac_n4_hist_unfold_one(&root, &hist) != 0 || !frac_n4_slab_equal(&root, &snap)) {
+                rollback_memcmp_fail++;
+            }
+            n5_bit_exact_unfolds++;
             float w_chk[kPolicyFloats];
             mac_err += frac_n4_slab_decode_all(&root, w_chk, 1);
             for (size_t j = 0u; j < kPolicyFloats; ++j) {
@@ -2141,19 +2384,34 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
     decode_policy(ctrl_best, 0, &cpol0);
     WorkloadSuiteMetrics ctrl_val{};
     eval_os_suite(&cpol0, val_scout_seeds, 1, false, cose_key, &ctrl_val);
-    uint64_t crng = cfg.seed ^ 0x55AA55AA87654321ull;
-    for (int r = 0; r < n_scouts; ++r) {
-        float step = (r < (n_scouts * 2) / 5) ? 0.50f : 0.15f;
-        for (size_t j = 0u; j < kPolicyFloats; ++j) {
-            ctrl_cand[j] = clampf(ctrl_best[j] + (urand(&crng) * 2.0f - 1.0f) * step, 0.0f, 1.0f);
+    const uint64_t ctrl_rng_base = cfg.seed ^ 0x55AA55AA87654321ull;
+    uint64_t crng = ctrl_rng_base;
+    for (int w0 = 0; w0 < n_scouts; w0 += kScoutWave) {
+        const int w1 = std::min(w0 + kScoutWave, n_scouts);
+        const int wn = w1 - w0;
+        float cwave[kScoutWave][kPolicyFloats];
+        WorkloadSuiteMetrics cbm[kScoutWave]{};
+        for (int wi = 0; wi < wn; ++wi) {
+            const int r = w0 + wi;
+            const float step = (r < (n_scouts * 2) / 5) ? 0.50f : 0.15f;
+            uint64_t srng = splitmix64(ctrl_rng_base ^ (static_cast<uint64_t>(r) * 0xBF58476D1CE4E5B9ull)) | 1ull;
+            for (size_t j = 0u; j < kPolicyFloats; ++j) {
+                cwave[wi][j] = clampf(ctrl_best[j] + (urand(&srng) * 2.0f - 1.0f) * step, 0.0f, 1.0f);
+            }
         }
-        OsPolicyParams cp{};
-        decode_policy(ctrl_cand, 0, &cp);
-        WorkloadSuiteMetrics bm{};
-        eval_os_suite(&cp, val_scout_seeds, 1, false, cose_key, &bm);
-        if (bm.composite_score > ctrl_val.composite_score) {
-            ctrl_val = bm;
-            std::memcpy(ctrl_best, ctrl_cand, sizeof(ctrl_best));
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+        for (int wi = 0; wi < wn; ++wi) {
+            OsPolicyParams cp{};
+            decode_policy(cwave[wi], 0, &cp);
+            eval_os_suite(&cp, val_scout_seeds, 1, false, cose_key, &cbm[wi]);
+        }
+        for (int wi = 0; wi < wn; ++wi) {
+            if (cbm[wi].composite_score > ctrl_val.composite_score) {
+                ctrl_val = cbm[wi];
+                std::memcpy(ctrl_best, cwave[wi], sizeof(ctrl_best));
+            }
         }
     }
     decode_policy(ctrl_best, 0, &cpol0);
@@ -2191,6 +2449,10 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
     // ---- Final Pure-Softspace Audits: Bit-Exact XOR History Unfold back to Mount ----
     res.xor_history_commits = hist.n;
     res.xor_history_bytes = hist.bytes;
+    res.n5_tentative_xor_commits = n5_tentative_commits;
+    res.n5_bit_exact_xor_unfolds = n5_bit_exact_unfolds;
+    res.n3a_trit_verifications = n3a_verifs;
+
     FracN4Slab un{};
     (void)frac_n4_slab_alloc(&un, 1u);
     frac_n4_slab_copy(&un, &root);
@@ -2198,11 +2460,10 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
     res.history_unfold_to_mount_bit_exact = (frac_n4_slab_equal(&un, &root0) == 1);
     frac_n4_slab_free(&un);
 
-    // Serialize sealed .n4ss policy bytes strictly in RAM + SHA-256
+    // Serialize sealed .n4ss policy bytes strictly in RAM + SHA-256 + fail-closed tamper round-trip
     std::vector<uint8_t> policy_bytes;
-    policy_bytes.reserve(8u + 8u * sizeof(FracParticle16) + 32u);
-    static constexpr uint8_t kN4ssMagic[8] = {'S','S','O','S','N','4','V','1'};
-    policy_bytes.insert(policy_bytes.end(), kN4ssMagic, kN4ssMagic + 8u);
+    policy_bytes.reserve(kN4ssPolicyBytes);
+    policy_bytes.insert(policy_bytes.end(), kN4ssPolicyMagic, kN4ssPolicyMagic + 8u);
     const uint8_t* p_outer = reinterpret_cast<const uint8_t*>(root.outer);
     const uint8_t* p_inner = reinterpret_cast<const uint8_t*>(root.inner);
     policy_bytes.insert(policy_bytes.end(), p_outer, p_outer + 4u * sizeof(FracParticle16));
@@ -2212,6 +2473,23 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
     char pol_hex[65];
     frac_hex_encode(pol_dig, 32u, pol_hex);
     policy_bytes.insert(policy_bytes.end(), pol_dig, pol_dig + 32u);
+
+    {
+        OsPolicyParams rt_pol{};
+        std::string rt_sha;
+        uint32_t rt_trit = 99u;
+        bool rt_ok = verify_and_decode_n4ss_bytes(policy_bytes.data(), policy_bytes.size(),
+                                                  &rt_pol, &rt_sha, &rt_trit);
+        std::vector<uint8_t> tampered_pol = policy_bytes;
+        tampered_pol[42] ^= 0x01u;
+        tamper_att++;
+        bool tamper_rej = !verify_and_decode_n4ss_bytes(tampered_pol.data(), tampered_pol.size(),
+                                                        nullptr, nullptr, nullptr);
+        if (tamper_rej) tamper_det++;
+        res.policy_roundtrip_verified = rt_ok && tamper_rej && (rt_sha == std::string(pol_hex)) &&
+                                        (rt_pol.comp_tile_px == res.softspace_policy.comp_tile_px) &&
+                                        (rt_pol.cmp_strategy_mask == res.softspace_policy.cmp_strategy_mask);
+    }
 
     res.policy_sha256 = pol_hex;
     res.policy_bytes = policy_bytes.size();
@@ -2234,7 +2512,7 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
 
     std::string& js = res.ledger_json;
     js.reserve(8192u);
-    append_fmt(js, "{\n  \"system\": \"frac v2.0 Pure-Softspace2 Two-Speed IPR Hybrid Swarm\",\n");
+    append_fmt(js, "{\n  \"system\": \"frac v2.1 Pure-Softspace2 Two-Speed IPR Hybrid Neon Swarm\",\n");
     append_fmt(js, "  \"version\": \"%s\",\n  \"threads\": %d,\n  \"seed\": %llu,\n",
                kSs2SwarmVersion, res.threads, static_cast<unsigned long long>(res.seed));
     append_fmt(js,
@@ -2257,10 +2535,11 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
         kp.incremental_parity ? "true" : "false", kp.tamper_detected ? "true" : "false",
         kp.mismatches, kp.dirty_pages_tested, kp.full_build_ms, kp.incremental_ms,
         kp.speedup_x, kp.kernel_root_hex.c_str(), kp.userspace_root_hex.c_str());
-    append_fmt(js, "  \"tier3_scout_phase\": {\"rounds\": %d, \"best_val_score\": %.4f, \"finalists_promoted\": %d, \"time_s\": %.2f},\n",
-               res.tier3_rounds, res.tier3_best_val_score, res.tier3_finalists_promoted, res.tier3_time_s);
-    append_fmt(js, "  \"tier2_n5_refinement\": {\"rounds\": %d, \"val_score_initial\": %.4f, \"val_score_final\": %.4f, \"commits\": %d, \"unfolds\": %d, \"time_s\": %.2f},\n",
-               res.tier2_rounds, res.tier2_val_initial, res.tier2_val_final, res.tier2_commits, res.tier2_unfolds, res.tier2_time_s);
+    append_fmt(js, "  \"tier3_scout_phase\": {\"rounds\": %d, \"wave_width\": %d, \"zero_copy_n2_readonly\": true, \"best_val_score\": %.4f, \"finalists_promoted\": %d, \"time_s\": %.2f},\n",
+               res.tier3_rounds, kScoutWave, res.tier3_best_val_score, res.tier3_finalists_promoted, res.tier3_time_s);
+    append_fmt(js, "  \"tier2_n5_refinement\": {\"rounds\": %d, \"val_score_initial\": %.4f, \"val_score_final\": %.4f, \"commits\": %d, \"unfolds\": %d, \"tentative_xor_commits\": %u, \"bit_exact_xor_unfolds\": %u, \"time_s\": %.2f},\n",
+               res.tier2_rounds, res.tier2_val_initial, res.tier2_val_final, res.tier2_commits, res.tier2_unfolds,
+               res.n5_tentative_xor_commits, res.n5_bit_exact_xor_unfolds, res.tier2_time_s);
     append_fmt(js, "  \"matched_plain_control\": {\"scouts\": %d, \"refine\": %d, \"val_score_final\": %.4f, \"time_s\": %.2f},\n",
                n_scouts, n_refine, res.ctrl_val_final, res.ctrl_time_s);
     append_fmt(js, "  \"zero_leak_test_eval\": {\n    \"test_scenes\": 8,\n    \"pure_softspace_os\": ");
@@ -2270,6 +2549,8 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
     append_fmt(js, "\n  },\n");
 
     const double w1_fps_ratio = (tc.w1_fps > 1e-9) ? (ts.w1_fps / tc.w1_fps) : 1.0;
+    const double w2_snap_ratio = (tc.w2_snap_us > 1e-9) ? (ts.w2_snap_us / tc.w2_snap_us) : 1.0;
+    const double w4_dec_ratio = (tc.w4_decode_mbs > 1e-9) ? (ts.w4_decode_mbs / tc.w4_decode_mbs) : 1.0;
     const double w5_ipc_ratio = (tc.w5_ipc_mbs > 1e-9) ? (ts.w5_ipc_mbs / tc.w5_ipc_mbs) : 1.0;
     const double w6_merkle_speedup = (ts.w6_merkle_us > 1e-9) ? (tc.w6_merkle_us / ts.w6_merkle_us) : 1.0;
     const double w6_uncomp_speedup = (ts.w6_kv_uncomp_us > 1e-9) ? (tc.w6_kv_uncomp_us / ts.w6_kv_uncomp_us) : 1.0;
@@ -2279,9 +2560,11 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
     append_fmt(js, "    \"W1_bw_reduction_gain_x\": %.2f,\n", ts.w1_bw_ratio / std::max(1e-9, tc.w1_bw_ratio));
     append_fmt(js, "    \"W1_raw_fps_ratio_vs_memcpy\": %.4f,\n", w1_fps_ratio);
     append_fmt(js, "    \"W2_snapshot_ram_gain_x\": %.2f,\n", ts.w2_mem_ratio / std::max(1e-9, tc.w2_mem_ratio));
+    append_fmt(js, "    \"W2_snapshot_latency_ratio_vs_memcpy\": %.4f,\n", w2_snap_ratio);
     append_fmt(js, "    \"W3_multi_skill_ram_gain_x\": %.2f,\n", ts.w3_ram_ratio / std::max(1e-9, tc.w3_ram_ratio));
     append_fmt(js, "    \"W3_ss2_accuracy_delta\": %.4f,\n", ts.w3_ss2_acc - tc.w3_ss2_acc);
     append_fmt(js, "    \"W4_compression_ratio_gain_x\": %.3f,\n", ts.w4_comp_ratio / std::max(1e-9, tc.w4_comp_ratio));
+    append_fmt(js, "    \"W4_decode_speed_ratio_vs_rle_ctrl\": %.4f,\n", w4_dec_ratio);
     append_fmt(js, "    \"W5_tamper_catch_delta\": %.4f,\n", ts.w5_tamper_catch - tc.w5_tamper_catch);
     append_fmt(js, "    \"W5_raw_ipc_throughput_ratio_vs_memcpy\": %.4f,\n", w5_ipc_ratio);
     append_fmt(js, "    \"W6_merkle_commit_speedup_x\": %.2f,\n", w6_merkle_speedup);
@@ -2302,19 +2585,21 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
     append_fmt(js, "    \"io_audit_available\": %s, \"external_disk_bytes_delta\": %llu,\n",
                res.io_audit_available ? "true" : "false",
                static_cast<unsigned long long>(res.external_disk_bytes_delta));
-    append_fmt(js, "    \"pass_h_mac_errors\": %u, \"tamper_attempts\": %u, \"tamper_detected\": %u,\n",
-               res.pass_h_mac_errors, res.tamper_attempts, res.tamper_detected);
+    append_fmt(js, "    \"pass_h_mac_errors\": %u, \"tamper_attempts\": %u, \"tamper_detected\": %u, \"n3a_trit_verifications\": %u,\n",
+               res.pass_h_mac_errors, res.tamper_attempts, res.tamper_detected, res.n3a_trit_verifications);
     append_fmt(js, "    \"rollback_memcmp_failures\": %d, \"max_restore_abs_err\": %.3g,\n",
                res.rollback_memcmp_failures, res.max_restore_abs_err);
-    append_fmt(js, "    \"xor_history_commits\": %zu, \"xor_history_bytes\": %zu, \"history_unfold_to_mount_bit_exact\": %s,\n",
+    append_fmt(js, "    \"xor_history_commits\": %zu, \"xor_history_bytes\": %zu, \"history_unfold_to_mount_bit_exact\": %s, \"policy_roundtrip_verified\": %s,\n",
                res.xor_history_commits, res.xor_history_bytes,
-               res.history_unfold_to_mount_bit_exact ? "true" : "false");
+               res.history_unfold_to_mount_bit_exact ? "true" : "false",
+               res.policy_roundtrip_verified ? "true" : "false");
     append_fmt(js, "    \"policy_sha256\": \"%s\", \"policy_bytes\": %zu, \"wall_time_s\": %.2f\n  },\n",
                res.policy_sha256.c_str(), res.policy_bytes, res.wall_time_s);
 
     append_fmt(js, "  \"honest_limits\": [\n");
-    append_fmt(js, "    \"Regression (W1/W5 raw CPU throughput): plain unauthenticated raw memcpy is faster in raw FPS (W1) and raw IPC MB/s (W5) because N4 FWHT32 + inline MAC32 adds CPU codec work; Pure-Softspace wins on dirty-tile bandwidth reduction, snapshot/skill RAM density, 100%% fail-closed tamper detection, incremental canonical Merkle sealing, and verified Softspace2 consensus.\",\n");
-    append_fmt(js, "    \"Archive discipline (W4): frac pack uses isolated N5 cavities strictly in RAM during transform search and emits raw compact FRACPK01 bytes on disk (never 2.31x Pass-H particles on disk).\",\n");
+    append_fmt(js, "    \"Regression (W1/W5 raw CPU throughput): plain unauthenticated raw memcpy is faster in raw FPS (W1) and raw IPC MB/s (W5) because N4 FWHT32 + keyed ARX MAC32 + 11-bit parity adds CPU codec work; Pure-Softspace wins on dirty-tile bandwidth reduction, snapshot/skill RAM density, 100%% fail-closed tamper detection, incremental canonical Merkle sealing, and verified Softspace2 consensus.\",\n");
+    append_fmt(js, "    \"Regression (W2 snapshot creation & W4 decode vs raw RLE): dirty-block N4 sealing takes longer than raw memcpy on snapshot creation (while rolling back faster and using >25x less RAM), and LZ12/LZ8/Delta+RLE trades slightly slower decode throughput than raw+RLE control for higher lossless compression ratio.\",\n");
+    append_fmt(js, "    \"Archive discipline (W4): frac pack uses isolated N5 cavities strictly in RAM during transform search (raw|RLE|Delta+RLE|LZ8|LZ12) and emits raw compact FRACPK01 bytes on disk (never 2.31x Pass-H particles on disk).\",\n");
     append_fmt(js, "    \"Scale envelope (W1): compositor runs at 256x144 (12 frames/scene x 8 scenes) inside the 1,050-round swarm for CPU tractability; full 1080p video rendering is handled by frac compositor / frac video.\",\n");
     append_fmt(js, "    \"AI workload scope (W3): runs a 100%% real 2-layer D=64 residual MLP trained online via SGD per skill with strictly observable algebraic verification (zero ground-truth peeking, zero synthetic proxies); full Llama-2 multi-branch KV-cache verification runs via frac llm.\",\n");
     append_fmt(js, "    \"Incremental Merkle envelope (W6): O(dirty * 8) incremental updates beat O(N) full rebuilds only when dirty_pages << total_pages (worst-case 100%% dirty matches full rebuild); full 4,096-page kernel-vs-userspace canonical parity is verified separately.\"\n  ]\n}\n");
@@ -2336,46 +2621,6 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
 
     logger.flush_after_audit();
 
-    if (!cfg.quiet) {
-        std::printf("\n=== frac v2.0 Softspace^2 Zero-Leak TEST Results (8 unseen scenes, %d scout + %d N5 refine IPR rounds) ===\n",
-                    n_scouts, n_refine);
-        std::printf("%-28s | %-16s | %-16s\n", "Workload / Metric", "Pure-Softspace2", "Plain/Frac Ctrl");
-        std::printf("-----------------------------+------------------+-----------------\n");
-        std::printf("%-28s | %8.2f         | %8.2f\n", "Composite Score", ts.composite_score, tc.composite_score);
-        std::printf("%-28s | %7.1f FPS      | %7.1f FPS\n", "W1 Compositor FPS", ts.w1_fps, tc.w1_fps);
-        std::printf("%-28s | %7.2f dB       | %7.2f dB\n", "W1 Frame PSNR", ts.w1_psnr_db, tc.w1_psnr_db);
-        std::printf("%-28s | %7.2fx         | %7.2fx\n", "W1 Frame-Diff BW Reduction", ts.w1_bw_ratio, tc.w1_bw_ratio);
-        std::printf("%-28s | %7.1f us       | %7.1f us\n", "W2 Snapshot Latency", ts.w2_snap_us, tc.w2_snap_us);
-        std::printf("%-28s | %7.1f us       | %7.1f us\n", "W2 Rollback Latency", ts.w2_rollback_us, tc.w2_rollback_us);
-        std::printf("%-28s | %7.2fx         | %7.2fx\n", "W2 Snapshot RAM Reduction", ts.w2_mem_ratio, tc.w2_mem_ratio);
-        std::printf("%-28s | %7.1f us       | %7.1f us\n", "W3 AI Skill Switch", ts.w3_switch_us, tc.w3_switch_us);
-        std::printf("%-28s | %7.2fx         | %7.2fx\n", "W3 AI Multi-Skill RAM", ts.w3_ram_ratio, tc.w3_ram_ratio);
-        std::printf("%-28s | %7.1f%%         | %7.1f%%\n", "W3 Softspace2 Accuracy", ts.w3_ss2_acc * 100.0, tc.w3_ss2_acc * 100.0);
-        std::printf("%-28s | %7.2fx         | %7.2fx\n", "W4 Asymmetric Comp Ratio", ts.w4_comp_ratio, tc.w4_comp_ratio);
-        std::printf("%-28s | %7.1f MB/s     | %7.1f MB/s\n", "W4 Single-Pass Decode", ts.w4_decode_mbs, tc.w4_decode_mbs);
-        std::printf("%-28s | %7.1f MB/s     | %7.1f MB/s\n", "W5 IPC Throughput", ts.w5_ipc_mbs, tc.w5_ipc_mbs);
-        std::printf("%-28s | %7.1f%%         | %7.1f%%\n", "W5 Tamper Catch Rate", ts.w5_tamper_catch * 100.0, tc.w5_tamper_catch * 100.0);
-        std::printf("%-28s | %7.1f us       | %7.1f us\n", "W6 8-Tier Merkle Commit", ts.w6_merkle_us, tc.w6_merkle_us);
-        std::printf("%-28s | %7.1f us       | %7.1f us\n", "W6 KV-Cache Uncompute", ts.w6_kv_uncomp_us, tc.w6_kv_uncomp_us);
-        std::printf("%-28s | %+7.3f          | %+7.3f\n", "W6 Multi-Branch KV Gain", ts.w6_kv_win_rate, tc.w6_kv_win_rate);
-        std::printf("%-28s | %7.1f%%         | %7.1f%%\n", "W6 Merkle Tamper Catch", ts.w6_tamper_catch * 100.0, tc.w6_tamper_catch * 100.0);
-        std::printf(
-            "\n[PURE-SOFTSPACE AUDIT] disk_delta=%llu B (io_ok=%d) | MAC_err=%u | tamper=%u/%u | "
-            "rollback_fail=%d | restore_err=%.3g | hilbert4096=%d | zeck10e15=%d | boot3=%.2fGB/s | "
-            "k_u_merkle_parity=%d (%.1fx) | w6_merkle_parity=%d | history_unfold=%s | sha256=%.16s | wall=%.1fs\n",
-            static_cast<unsigned long long>(res.external_disk_bytes_delta),
-            res.io_audit_available ? 1 : 0,
-            res.pass_h_mac_errors, res.tamper_detected, res.tamper_attempts,
-            res.rollback_memcmp_failures, res.max_restore_abs_err,
-            res.boot_cal.hilbert_4096_ok ? 1 : 0, res.boot_cal.zeckendorf_10e15_ok ? 1 : 0,
-            res.boot_cal.stage3_settled_gbps,
-            kp.ok ? 1 : 0, kp.speedup_x,
-            ts.w6_merkle_parity ? 1 : 0,
-            res.history_unfold_to_mount_bit_exact ? "bit-exact" : "FAIL",
-            res.policy_sha256.c_str(), res.wall_time_s);
-        std::fflush(stdout);
-    }
-
     frac_n4_hist_free(&hist);
     frac_n4_slab_free(&root);
     frac_n4_slab_free(&root0);
@@ -2395,7 +2640,8 @@ SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg) {
              res.tamper_detected == res.tamper_attempts &&
              res.rollback_memcmp_failures == 0 &&
              res.max_restore_abs_err == 0.0 &&
-             res.history_unfold_to_mount_bit_exact;
+             res.history_unfold_to_mount_bit_exact &&
+             res.policy_roundtrip_verified;
     return res;
 }
 

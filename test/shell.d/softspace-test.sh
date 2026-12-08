@@ -108,9 +108,55 @@ else
   fail "frac llm/nous executes K=8 Softspace^2 KV-cache branches with N2 skill switch and incremental Merkle parity" "$llm_json"
 fi
 
-if "$ROOT/bin/frac" swarm --scouts 20 --refine 4 --seed 7 --quiet; then
+if "$ROOT/bin/frac" swarm --scouts 20 --refine 4 --seed 7 --save "$TMP_SNAP_DIR/smoke.n4ss" --quiet; then
   pass "frac swarm/khepri passes two-speed Pure-Softspace IPR hybrid swarm smoke audit"
 else
   fail "frac swarm/khepri passes two-speed Pure-Softspace IPR hybrid swarm smoke audit" "nonzero exit"
 fi
 
+# Verify LZ12 (mask=31) file pack/unpack SHA-256 parity and fail-closed corrupt unpack rejection
+"$ROOT/bin/frac" pack --in "$ROOT/frac/fixtures/frac_tiny_llm.bin" --out "$TMP_SNAP_DIR/model.fracpk" --mask 31 >/dev/null
+"$ROOT/bin/frac" pack --unpack --in "$TMP_SNAP_DIR/model.fracpk" --out "$TMP_SNAP_DIR/model.raw" >/dev/null
+if cmp -s "$ROOT/frac/fixtures/frac_tiny_llm.bin" "$TMP_SNAP_DIR/model.raw"; then
+  pass "frac pack/tjem LZ12 (4 KiB window) file round-trip matches bit-exact"
+else
+  fail "frac pack/tjem LZ12 (4 KiB window) file round-trip matches bit-exact" "cmp mismatch"
+fi
+
+cp "$TMP_SNAP_DIR/model.fracpk" "$TMP_SNAP_DIR/model_bad.fracpk"
+python3 -c '
+import sys
+p = sys.argv[1]
+b = bytearray(open(p, "rb").read())
+b[-16] ^= 0x01
+open(p, "wb").write(b)
+' "$TMP_SNAP_DIR/model_bad.fracpk"
+
+if "$ROOT/bin/frac" pack --unpack --in "$TMP_SNAP_DIR/model_bad.fracpk" --out "$TMP_SNAP_DIR/model_bad.raw" >/dev/null 2>&1; then
+  fail "frac pack/tjem rejects single-bit tampered archive fail-closed"
+else
+  pass "frac pack/tjem rejects single-bit tampered archive fail-closed"
+fi
+
+# Verify .n4ss policy load into frac pack and fail-closed rejection on 1-bit tamper
+pol_pack_json=$("$ROOT/bin/frac" pack --policy "$TMP_SNAP_DIR/smoke.n4ss")
+if [[ $pol_pack_json == *'"ok":true'* && $pol_pack_json == *'"sha256_exact":true'* ]]; then
+  pass "frac pack loads and verifies swarm-sealed .n4ss policy (SHA-256 + ARX MAC32 + N3a trit)"
+else
+  fail "frac pack loads and verifies swarm-sealed .n4ss policy (SHA-256 + ARX MAC32 + N3a trit)" "$pol_pack_json"
+fi
+
+cp "$TMP_SNAP_DIR/smoke.n4ss" "$TMP_SNAP_DIR/smoke_bad.n4ss"
+python3 -c '
+import sys
+p = sys.argv[1]
+b = bytearray(open(p, "rb").read())
+b[24] ^= 0x01
+open(p, "wb").write(b)
+' "$TMP_SNAP_DIR/smoke_bad.n4ss"
+
+if "$ROOT/bin/frac" pack --policy "$TMP_SNAP_DIR/smoke_bad.n4ss" >/dev/null 2>&1; then
+  fail "frac pack rejects single-bit tampered .n4ss policy fail-closed"
+else
+  pass "frac pack rejects single-bit tampered .n4ss policy fail-closed"
+fi

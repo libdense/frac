@@ -38,7 +38,7 @@ struct PackConfig {
     std::string output_path;         // Output path for file-to-file pack/unpack
     bool        unpack = false;      // false = pack, true = unpack
     uint32_t    chunk_kb = 8u;       // 4, 8, or 16 KiB (default 8 KiB)
-    uint32_t    strategy_mask = 0xFu;// bit0=raw, bit1=RLE, bit2=Delta+RLE, bit3=LZ-hash
+    uint32_t    strategy_mask = 0x1Fu;// bit0=raw, bit1=RLE, bit2=Delta+RLE, bit3=LZ8, bit4=LZ12 (4 KiB window)
     uint64_t    bench_seed = 2026ull;// Deterministic seed for RAM-only benchmark mode
     uint32_t    bench_chunks = 8u;   // Chunks generated in RAM-only benchmark mode
     bool        quiet = false;
@@ -56,7 +56,7 @@ struct PackResult {
     double      decode_ms = 0.0;
     double      decode_mbs = 0.0;
     uint32_t    chunks_processed = 0;
-    uint32_t    mode_counts[4]{0u, 0u, 0u, 0u}; // raw, rle, delta_rle, lz_hash
+    uint32_t    mode_counts[5]{0u, 0u, 0u, 0u, 0u}; // raw, rle, delta_rle, lz8, lz12
     bool        io_audit_available = false;
     uint64_t    external_disk_bytes_delta = 0;
     std::string raw_sha256;
@@ -71,7 +71,7 @@ bool softspace_pack_buffer(
     uint32_t chunk_kb,
     uint32_t strategy_mask,
     std::vector<uint8_t>& packed_out,
-    uint32_t mode_counts_out[4] = nullptr,
+    uint32_t mode_counts_out[5] = nullptr,
     double* encode_ms_out = nullptr
 );
 
@@ -130,12 +130,12 @@ struct OsPolicyParams {
     float ai_skill_keep = 0.291f;
     float ai_scout_thresh = 0.775f;
     int   ai_ss2_branches = 7;
-    int   cmp_strategy_mask = 15;
-    int   cmp_chunk_kb = 8;
-    int   ipc_batch_blocks = 9;
-    int   kv_branches = 5;
-    int   merkle_incremental = 1;
-    int   use_softspace = 1;
+    int         cmp_strategy_mask = 31;
+    int         cmp_chunk_kb = 8;
+    int         ipc_batch_blocks = 9;
+    int         kv_branches = 5;
+    int         merkle_incremental = 1;
+    int         use_softspace = 1;
 };
 
 struct WorkloadSuiteMetrics {
@@ -231,13 +231,25 @@ struct SwarmResult {
     double      max_restore_abs_err = 0.0;
     size_t      xor_history_commits = 0;
     size_t      xor_history_bytes = 0;
+    uint32_t    n5_tentative_xor_commits = 0;
+    uint32_t    n5_bit_exact_xor_unfolds = 0;
+    uint32_t    n3a_trit_verifications = 0;
     bool        history_unfold_to_mount_bit_exact = false;
+    bool        policy_roundtrip_verified = false;
     std::string policy_sha256;
     size_t      policy_bytes = 0;
     std::string ledger_json;
 };
 
 SwarmResult run_frac_ipr_hybrid_swarm(const SwarmConfig& cfg);
+
+// Fail-closed `.n4ss` policy verifier & decoder (checks SHA-256 + 8x ARX MAC32 + N3a trit == VERIFIED)
+bool load_verified_os_policy(
+    const std::string& path,
+    OsPolicyParams* out_policy,
+    std::string* sha256_out = nullptr,
+    uint32_t* prov_trit_out = nullptr
+);
 
 } // namespace ss2
 } // namespace frac

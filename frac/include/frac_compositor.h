@@ -25,6 +25,10 @@
 #include <string>
 #include <vector>
 
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#include <immintrin.h>
+#endif
+
 namespace frac {
 namespace compositor {
 
@@ -171,22 +175,78 @@ inline void particle_xor_inplace(Particle16& dst, const Particle16& delta) {
     dst.c3 ^= delta.c3;
 }
 
-// Orthonormal 32-point Fast Walsh-Hadamard Transform (self-inverse)
-inline void fwht32(float v[32]) {
+// Orthonormal 32-point Fast Walsh-Hadamard Transform (self-inverse, AVX2+FMA + unrolled fallback)
+inline void fwht32_scalar(float v[32]) {
     const float inv_sqrt32 = 0.17677669529663688f;
-    for (int len = 1; len < 32; len <<= 1) {
-        for (int i = 0; i < 32; i += (len << 1)) {
-            for (int j = 0; j < len; ++j) {
-                float a = v[i + j];
-                float b = v[i + j + len];
-                v[i + j]       = a + b;
-                v[i + j + len] = a - b;
-            }
+    for (int i = 0; i < 32; i += 2) {
+        float a = v[i], b = v[i + 1];
+        v[i] = a + b; v[i + 1] = a - b;
+    }
+    for (int i = 0; i < 32; i += 4) {
+        float a0 = v[i], a1 = v[i + 1], b0 = v[i + 2], b1 = v[i + 3];
+        v[i] = a0 + b0; v[i + 2] = a0 - b0;
+        v[i + 1] = a1 + b1; v[i + 3] = a1 - b1;
+    }
+    for (int i = 0; i < 32; i += 8) {
+        for (int j = 0; j < 4; ++j) {
+            float a = v[i + j], b = v[i + j + 4];
+            v[i + j] = a + b; v[i + j + 4] = a - b;
         }
     }
-    for (int i = 0; i < 32; ++i) {
-        v[i] *= inv_sqrt32;
+    for (int i = 0; i < 32; i += 16) {
+        for (int j = 0; j < 8; ++j) {
+            float a = v[i + j], b = v[i + j + 8];
+            v[i + j] = a + b; v[i + j + 8] = a - b;
+        }
     }
+    for (int i = 0; i < 16; ++i) {
+        float a = v[i], b = v[i + 16];
+        v[i] = (a + b) * inv_sqrt32;
+        v[i + 16] = (a - b) * inv_sqrt32;
+    }
+}
+
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+static __attribute__((noinline, target("avx2,fma"))) void fwht32_avx2(float v[32]) {
+    const __m256 s1 = _mm256_setr_ps(1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f);
+    const __m256 s2 = _mm256_setr_ps(1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f);
+    const __m256 s3 = _mm256_setr_ps(1.0f, 1.0f, 1.0f, 1.0f, -1.0f, -1.0f, -1.0f, -1.0f);
+    const __m256 inv_s = _mm256_set1_ps(0.17677669529663688f);
+    __m256 r0 = _mm256_loadu_ps(v + 0);
+    __m256 r1 = _mm256_loadu_ps(v + 8);
+    __m256 r2 = _mm256_loadu_ps(v + 16);
+    __m256 r3 = _mm256_loadu_ps(v + 24);
+    r0 = _mm256_fmadd_ps(r0, s1, _mm256_permute_ps(r0, 0xB1));
+    r1 = _mm256_fmadd_ps(r1, s1, _mm256_permute_ps(r1, 0xB1));
+    r2 = _mm256_fmadd_ps(r2, s1, _mm256_permute_ps(r2, 0xB1));
+    r3 = _mm256_fmadd_ps(r3, s1, _mm256_permute_ps(r3, 0xB1));
+    r0 = _mm256_fmadd_ps(r0, s2, _mm256_permute_ps(r0, 0x4E));
+    r1 = _mm256_fmadd_ps(r1, s2, _mm256_permute_ps(r1, 0x4E));
+    r2 = _mm256_fmadd_ps(r2, s2, _mm256_permute_ps(r2, 0x4E));
+    r3 = _mm256_fmadd_ps(r3, s2, _mm256_permute_ps(r3, 0x4E));
+    r0 = _mm256_fmadd_ps(r0, s3, _mm256_permute2f128_ps(r0, r0, 0x01));
+    r1 = _mm256_fmadd_ps(r1, s3, _mm256_permute2f128_ps(r1, r1, 0x01));
+    r2 = _mm256_fmadd_ps(r2, s3, _mm256_permute2f128_ps(r2, r2, 0x01));
+    r3 = _mm256_fmadd_ps(r3, s3, _mm256_permute2f128_ps(r3, r3, 0x01));
+    __m256 t0 = _mm256_add_ps(r0, r1);
+    __m256 t1 = _mm256_sub_ps(r0, r1);
+    __m256 t2 = _mm256_add_ps(r2, r3);
+    __m256 t3 = _mm256_sub_ps(r2, r3);
+    _mm256_storeu_ps(v + 0,  _mm256_mul_ps(_mm256_add_ps(t0, t2), inv_s));
+    _mm256_storeu_ps(v + 8,  _mm256_mul_ps(_mm256_add_ps(t1, t3), inv_s));
+    _mm256_storeu_ps(v + 16, _mm256_mul_ps(_mm256_sub_ps(t0, t2), inv_s));
+    _mm256_storeu_ps(v + 24, _mm256_mul_ps(_mm256_sub_ps(t1, t3), inv_s));
+}
+#endif
+
+inline void fwht32(float v[32]) {
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+    if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) {
+        fwht32_avx2(v);
+        return;
+    }
+#endif
+    fwht32_scalar(v);
 }
 
 inline uint32_t ocpi_sign_mask32(uint32_t blk) {

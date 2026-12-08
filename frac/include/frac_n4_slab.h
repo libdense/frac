@@ -1,18 +1,22 @@
 /* SPDX-License-Identifier: MIT OR GPL-2.0-only */
 /*
  * frac_n4_slab.h — Portable C11/C++17 Pure-Softspace N4 Full-H32 Dual-Slab
- *                  Codec, Inline MAC32, N3a 0-Byte Provenance Trits,
- *                  N2 Sparse Involutory XOR Overlays, and Reversible XOR History.
+ *                  Codec, Keyed ARX MAC32 + 11-Bit Parity, N3a 0-Byte
+ *                  Provenance Trits, Runtime-Dispatched AVX2+FMA FWHT32,
+ *                  N2 Zero-Copy Sparse Involutory XOR Overlays, Reversible
+ *                  XOR History, and Verified Sealed `.n4ss` Policy Codec.
  *
  * Key invariants:
  *   - FracParticle16 (16-byte aligned): c0, c1, c2 carry 56 payload bits +
- *     N3a provenance trit (sec[3:2]) inside finite IEEE-754 float32 words in
- *     [0.5, 1.0) (`0x3F000000 | payload`); c3 carries inline MAC32(c0,c1,c2,gidx).
+ *     N3a provenance trit (0..2, rejecting 3 fail-closed) + 11-bit inline
+ *     payload/trit parity inside finite IEEE-754 float32 words in [0.5, 1.0)
+ *     (`0x3F000000 | mant23`); c3 carries keyed 4-round ARX MAC32.
  *   - N4 Full-H32 (FWHT32 + 6-bit coarse outer + 6-bit residual inner):
  *     32 float32s (128 B) -> 4 outer particles (64 B, 1.00x Scout bandwidth)
  *     + 4 inner particles (64 B, 2.00x Master bandwidth) = 128 B = 1.00x total RAM.
  *   - N2 Bitwise XOR overlays & history: involutory (A ^ B ^ B == A), zero float
- *     drift (`restore_abs_err == 0.0`) for arbitrary non-dyadic deltas.
+ *     drift (`restore_abs_err == 0.0`) for arbitrary non-dyadic deltas, plus
+ *     lock-free read-only `N2` overlay decode for parallel Scout waves.
  */
 
 #ifndef FRAC_N4_SLAB_H
@@ -24,14 +28,22 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#include <immintrin.h>
+#define FRAC_N4_HAVE_X86_AVX2_DISPATCH 1
+#else
+#define FRAC_N4_HAVE_X86_AVX2_DISPATCH 0
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 #define FRAC_N4_BLOCK               32u
 #define FRAC_N4_PARTICLES_PER_BLOCK 4u
+#define FRAC_N4_MAC_KEY             0x50F7A432u
 
-/* N3a 0-byte provenance trits encoded in particle sec[3:2] */
+/* N3a 0-byte provenance trits encoded in particle m2[11:10] */
 #define FRAC_N3A_PROV_BASE          0u
 #define FRAC_N3A_PROV_PROPOSED      1u
 #define FRAC_N3A_PROV_VERIFIED      2u
@@ -92,6 +104,10 @@ static inline uint32_t frac_n4_rotl32(uint32_t x, uint32_t r) {
     return (x << r) | (x >> (32u - r));
 }
 
+static inline uint32_t frac_n4_rotr32(uint32_t x, uint32_t r) {
+    return (x >> r) | (x << (32u - r));
+}
+
 static inline uint32_t frac_n4_f32_to_u32(float f) {
     uint32_t u = 0u;
     memcpy(&u, &f, sizeof(u));
@@ -122,54 +138,114 @@ static inline float frac_f32_xor_apply(float v_f32, uint32_t xor_mask) {
     return frac_n4_u32_to_f32(frac_n4_f32_to_u32(v_f32) ^ xor_mask);
 }
 
-/* ---- Inline MAC32 & IEEE-754 [0.5, 1.0) Particle16 + N3a Provenance Codec ---- */
+/* ---- Hardened Keyed 4-Round ARX MAC32 & IEEE-754 [0.5, 1.0) Particle16 Codec ---- */
+
+static inline uint32_t frac_n4_mac32_keyed(uint32_t m0, uint32_t m1, uint32_t m2,
+                                           uint32_t gidx, uint32_t key) {
+    uint32_t a = m0 ^ (key + 0x9E3779B9u);
+    uint32_t b = m1 ^ (gidx * 2654435761u + 0x85EBCA6Bu);
+    uint32_t c = m2 ^ ((key ^ gidx) * 2246822519u + 0xC2B2AE35u);
+    a += b; c = frac_n4_rotr32(c ^ a, 13u);
+    b += c; a = frac_n4_rotr32(a ^ b, 7u);
+    c += a; b = frac_n4_rotr32(b ^ c, 17u);
+    a += b; c = frac_n4_rotr32(c ^ a, 11u);
+    return (a ^ b ^ c) * 0x27D4EB2Fu;
+}
 
 static inline uint32_t frac_n4_mac32(uint32_t c0, uint32_t c1, uint32_t c2, uint32_t gidx) {
-    uint32_t h = c0 ^ frac_n4_rotl32(c1, 11u) ^ frac_n4_rotl32(c2, 23u) ^ (gidx * 0x9E3779B9u);
-    h ^= h >> 16u;
-    h *= 0x85EBCA6Bu;
-    h ^= h >> 13u;
-    h *= 0xC2B2AE35u;
-    h ^= h >> 16u;
-    return h;
+    return frac_n4_mac32_keyed(c0 & 0x007FFFFFu, c1 & 0x007FFFFFu, c2 & 0x007FFFFFu,
+                               gidx, FRAC_N4_MAC_KEY);
 }
 
 static inline FracParticle16 frac_n4_enc_particle56(uint64_t bits56, uint32_t trit, uint32_t gidx) {
     uint32_t lo32 = (uint32_t)(bits56 & 0xFFFFFFFFull) ^ (gidx * 2654435761u + 0x9E3779B9u);
     uint32_t hi24 = (uint32_t)((bits56 >> 32u) & 0xFFFFFFull)
                   ^ ((gidx * 2246822519u + 0x85EBCA6Bu) & 0xFFFFFFu);
-    uint32_t sec  = (uint32_t)(((bits56 >> 54u) & 0x3ull) | ((trit % 3u) << 2u));
+    uint32_t tmod = trit % 3u;
+    uint32_t par  = (lo32 ^ hi24 ^ (tmod * 0x5A5u)) & 0x7FFu;
+    uint32_t m0   = lo32 & 0x007FFFFFu;
+    uint32_t m1   = ((lo32 >> 23u) | ((hi24 & 0x3FFFu) << 9u)) & 0x007FFFFFu;
+    uint32_t m2   = ((hi24 >> 14u) | (tmod << 10u) | (par << 12u)) & 0x007FFFFFu;
     FracParticle16 p;
-    p.c0 = 0x3F000000u | (lo32 & 0x007FFFFFu);
-    p.c1 = 0x3F000000u | (((lo32 >> 23u) | ((hi24 & 0x3FFFu) << 9u)) & 0x007FFFFFu);
-    p.c2 = 0x3F000000u | (((hi24 >> 14u) | (sec << 10u)) & 0x007FFFFFu);
-    p.c3 = frac_n4_mac32(p.c0, p.c1, p.c2, gidx);
+    p.c0 = 0x3F000000u | m0;
+    p.c1 = 0x3F000000u | m1;
+    p.c2 = 0x3F000000u | m2;
+    p.c3 = frac_n4_mac32_keyed(m0, m1, m2, gidx, FRAC_N4_MAC_KEY);
     return p;
 }
 
-static inline uint64_t frac_n4_dec_particle56(FracParticle16 p, uint32_t gidx,
-                                              uint32_t *trit_out, uint32_t *mac_ok_out) {
-    uint32_t m0, m1, m2, lo32, hi24;
-    if (mac_ok_out) {
-        *mac_ok_out = (p.c3 == frac_n4_mac32(p.c0, p.c1, p.c2, gidx)) ? 1u : 0u;
+/* Fail-closed strict verification: IEEE-754 [0.5, 1.0) prefix + ARX MAC32 + trit<3 + 11-bit parity */
+static inline int frac_n4_verify_particle_mac(FracParticle16 p, uint32_t gidx) {
+    uint32_t m0, m1, m2, lo32_enc, hi24_enc, tmod, par;
+    if (((p.c0 | p.c1 | p.c2) & 0xFF800000u) != 0x3F000000u ||
+        (p.c0 & 0xFF800000u) != 0x3F000000u ||
+        (p.c1 & 0xFF800000u) != 0x3F000000u ||
+        (p.c2 & 0xFF800000u) != 0x3F000000u) {
+        return 0;
     }
     m0 = p.c0 & 0x007FFFFFu;
     m1 = p.c1 & 0x007FFFFFu;
     m2 = p.c2 & 0x007FFFFFu;
-    lo32 = (m0 | ((m1 & 0x1FFu) << 23u)) ^ (gidx * 2654435761u + 0x9E3779B9u);
-    hi24 = ((((m1 >> 9u) & 0x3FFFu) | ((m2 & 0x3FFu) << 14u))
-            ^ ((gidx * 2246822519u + 0x85EBCA6Bu) & 0xFFFFFFu)) & 0xFFFFFFu;
+    if (p.c3 != frac_n4_mac32_keyed(m0, m1, m2, gidx, FRAC_N4_MAC_KEY)) {
+        return 0;
+    }
+    tmod = (m2 >> 10u) & 0x3u;
+    if (tmod >= 3u) {
+        return 0;
+    }
+    lo32_enc = m0 | ((m1 & 0x1FFu) << 23u);
+    hi24_enc = ((m1 >> 9u) & 0x3FFFu) | ((m2 & 0x3FFu) << 14u);
+    par = (lo32_enc ^ hi24_enc ^ (tmod * 0x5A5u)) & 0x7FFu;
+    return (((m2 >> 12u) & 0x7FFu) == par) ? 1 : 0;
+}
+
+static inline uint64_t frac_n4_dec_particle56(FracParticle16 p, uint32_t gidx,
+                                              uint32_t *trit_out, uint32_t *mac_ok_out) {
+    uint32_t m0, m1, m2, lo32_enc, hi24_enc, lo32, hi24, tmod, par;
+    int prefix_ok = ((p.c0 & 0xFF800000u) == 0x3F000000u &&
+                     (p.c1 & 0xFF800000u) == 0x3F000000u &&
+                     (p.c2 & 0xFF800000u) == 0x3F000000u);
+    m0 = p.c0 & 0x007FFFFFu;
+    m1 = p.c1 & 0x007FFFFFu;
+    m2 = p.c2 & 0x007FFFFFu;
+    lo32_enc = m0 | ((m1 & 0x1FFu) << 23u);
+    hi24_enc = ((m1 >> 9u) & 0x3FFFu) | ((m2 & 0x3FFu) << 14u);
+    tmod = (m2 >> 10u) & 0x3u;
+    par = (lo32_enc ^ hi24_enc ^ (tmod * 0x5A5u)) & 0x7FFu;
+    if (mac_ok_out) {
+        int mac_ok = prefix_ok &&
+                     (tmod < 3u) &&
+                     (((m2 >> 12u) & 0x7FFu) == par) &&
+                     (p.c3 == frac_n4_mac32_keyed(m0, m1, m2, gidx, FRAC_N4_MAC_KEY));
+        *mac_ok_out = mac_ok ? 1u : 0u;
+    }
+    lo32 = lo32_enc ^ (gidx * 2654435761u + 0x9E3779B9u);
+    hi24 = (hi24_enc ^ ((gidx * 2246822519u + 0x85EBCA6Bu) & 0xFFFFFFu)) & 0xFFFFFFu;
     if (trit_out) {
-        *trit_out = ((m2 >> 10u) >> 2u) % 3u;
+        *trit_out = (tmod < 3u) ? tmod : 0u;
     }
     return ((uint64_t)lo32) | (((uint64_t)hi24) << 32u);
 }
 
-static inline int frac_n4_verify_particle_mac(FracParticle16 p, uint32_t gidx) {
-    return (p.c3 == frac_n4_mac32(p.c0, p.c1, p.c2, gidx)) ? 1 : 0;
+/* Fast fail-closed MAC+prefix+trit+parity verification for an N4 block (no FWHT32) */
+static inline uint32_t frac_n4_verify_block_mac(const FracParticle16 po[4],
+                                                const FracParticle16 *pi,
+                                                uint32_t blk) {
+    uint32_t gp = blk * FRAC_N4_PARTICLES_PER_BLOCK;
+    uint32_t bad = 0u;
+    int k;
+    for (k = 0; k < 4; ++k) {
+        if (!frac_n4_verify_particle_mac(po[k], gp + (uint32_t)k)) bad++;
+    }
+    if (pi) {
+        for (k = 0; k < 4; ++k) {
+            if (!frac_n4_verify_particle_mac(pi[k], gp + (uint32_t)k)) bad++;
+        }
+    }
+    return bad;
 }
 
-/* ---- FWHT32 & N4 Full-H32 Dual-Slab Block Codec ---- */
+/* ---- FWHT32 (Runtime-Dispatched AVX2+FMA + Portable 5-Stage Unrolled) ---- */
 
 static inline uint32_t frac_n4_sign_mask32(uint32_t blk) {
     uint32_t x = (blk * 0x9E3779B9u) ^ 0xA5A5A5A5u;
@@ -181,21 +257,106 @@ static inline uint32_t frac_n4_sign_mask32(uint32_t blk) {
     return x;
 }
 
-static inline void frac_fwht32(float v[32]) {
+static inline void frac_fwht32_scalar(float v[32]) {
     const float inv_s = 0.17677669529663688f; /* 1 / sqrt(32) */
-    int len, i, j;
-    for (len = 1; len < 32; len <<= 1) {
-        for (i = 0; i < 32; i += (len << 1)) {
-            for (j = 0; j < len; ++j) {
-                float a = v[i + j];
-                float b = v[i + j + len];
-                v[i + j]       = a + b;
-                v[i + j + len] = a - b;
-            }
+    int i;
+    /* Stage 1 (len = 1) */
+    for (i = 0; i < 32; i += 2) {
+        float a = v[i], b = v[i + 1];
+        v[i] = a + b;
+        v[i + 1] = a - b;
+    }
+    /* Stage 2 (len = 2) */
+    for (i = 0; i < 32; i += 4) {
+        float a0 = v[i], a1 = v[i + 1], b0 = v[i + 2], b1 = v[i + 3];
+        v[i] = a0 + b0; v[i + 2] = a0 - b0;
+        v[i + 1] = a1 + b1; v[i + 3] = a1 - b1;
+    }
+    /* Stage 3 (len = 4) */
+    for (i = 0; i < 32; i += 8) {
+        int j;
+        for (j = 0; j < 4; ++j) {
+            float a = v[i + j], b = v[i + j + 4];
+            v[i + j] = a + b;
+            v[i + j + 4] = a - b;
         }
     }
+    /* Stage 4 (len = 8) */
+    for (i = 0; i < 32; i += 16) {
+        int j;
+        for (j = 0; j < 8; ++j) {
+            float a = v[i + j], b = v[i + j + 8];
+            v[i + j] = a + b;
+            v[i + j + 8] = a - b;
+        }
+    }
+    /* Stage 5 (len = 16) + 1/sqrt(32) normalization */
+    for (i = 0; i < 16; ++i) {
+        float a = v[i], b = v[i + 16];
+        v[i] = (a + b) * inv_s;
+        v[i + 16] = (a - b) * inv_s;
+    }
+}
+
+#if FRAC_N4_HAVE_X86_AVX2_DISPATCH
+static __attribute__((noinline, target("avx2,fma"))) void frac_fwht32_avx2(float v[32]) {
+    const __m256 s1 = _mm256_setr_ps(1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f);
+    const __m256 s2 = _mm256_setr_ps(1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f);
+    const __m256 s3 = _mm256_setr_ps(1.0f, 1.0f, 1.0f, 1.0f, -1.0f, -1.0f, -1.0f, -1.0f);
+    const __m256 inv_s = _mm256_set1_ps(0.17677669529663688f);
+
+    __m256 r0 = _mm256_loadu_ps(v + 0);
+    __m256 r1 = _mm256_loadu_ps(v + 8);
+    __m256 r2 = _mm256_loadu_ps(v + 16);
+    __m256 r3 = _mm256_loadu_ps(v + 24);
+
+    /* Stage 1 (len = 1): [a, b] -> [a+b, a-b] */
+    r0 = _mm256_fmadd_ps(r0, s1, _mm256_permute_ps(r0, 0xB1));
+    r1 = _mm256_fmadd_ps(r1, s1, _mm256_permute_ps(r1, 0xB1));
+    r2 = _mm256_fmadd_ps(r2, s1, _mm256_permute_ps(r2, 0xB1));
+    r3 = _mm256_fmadd_ps(r3, s1, _mm256_permute_ps(r3, 0xB1));
+
+    /* Stage 2 (len = 2): [a, b, c, d] -> [a+c, b+d, a-c, b-d] */
+    r0 = _mm256_fmadd_ps(r0, s2, _mm256_permute_ps(r0, 0x4E));
+    r1 = _mm256_fmadd_ps(r1, s2, _mm256_permute_ps(r1, 0x4E));
+    r2 = _mm256_fmadd_ps(r2, s2, _mm256_permute_ps(r2, 0x4E));
+    r3 = _mm256_fmadd_ps(r3, s2, _mm256_permute_ps(r3, 0x4E));
+
+    /* Stage 3 (len = 4): [lo, hi] -> [lo+hi, lo-hi] */
+    r0 = _mm256_fmadd_ps(r0, s3, _mm256_permute2f128_ps(r0, r0, 0x01));
+    r1 = _mm256_fmadd_ps(r1, s3, _mm256_permute2f128_ps(r1, r1, 0x01));
+    r2 = _mm256_fmadd_ps(r2, s3, _mm256_permute2f128_ps(r2, r2, 0x01));
+    r3 = _mm256_fmadd_ps(r3, s3, _mm256_permute2f128_ps(r3, r3, 0x01));
+
+    /* Stage 4 (len = 8) */
+    __m256 t0 = _mm256_add_ps(r0, r1);
+    __m256 t1 = _mm256_sub_ps(r0, r1);
+    __m256 t2 = _mm256_add_ps(r2, r3);
+    __m256 t3 = _mm256_sub_ps(r2, r3);
+
+    /* Stage 5 (len = 16) + 1/sqrt(32) scale */
+    _mm256_storeu_ps(v + 0,  _mm256_mul_ps(_mm256_add_ps(t0, t2), inv_s));
+    _mm256_storeu_ps(v + 8,  _mm256_mul_ps(_mm256_add_ps(t1, t3), inv_s));
+    _mm256_storeu_ps(v + 16, _mm256_mul_ps(_mm256_sub_ps(t0, t2), inv_s));
+    _mm256_storeu_ps(v + 24, _mm256_mul_ps(_mm256_sub_ps(t1, t3), inv_s));
+}
+#endif
+
+static inline void frac_fwht32(float v[32]) {
+#if FRAC_N4_HAVE_X86_AVX2_DISPATCH
+    if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) {
+        frac_fwht32_avx2(v);
+        return;
+    }
+#endif
+    frac_fwht32_scalar(v);
+}
+
+static inline void frac_n4_apply_sign_mask32(const float in32[32], uint32_t smask, float out32[32]) {
+    int i;
     for (i = 0; i < 32; ++i) {
-        v[i] *= inv_s;
+        uint32_t u = frac_n4_f32_to_u32(in32[i]) ^ (((smask >> (uint32_t)i) & 1u) << 31u);
+        out32[i] = frac_n4_u32_to_f32(u);
     }
 }
 
@@ -209,6 +370,19 @@ static inline void frac_n4_pack_q32(const int q[32], uint32_t scale_bits, uint64
     for (i = 0; i < 9; ++i) b[1] |= ((uint64_t)(uint32_t)(q[9 + i] + 32)) << (6 * i);
     for (i = 0; i < 9; ++i) b[2] |= ((uint64_t)(uint32_t)(q[18 + i] + 32)) << (6 * i);
     for (i = 0; i < 5; ++i) b[3] |= ((uint64_t)(uint32_t)(q[27 + i] + 32)) << (6 * i);
+}
+
+static inline void frac_n4_unpack_set_q32(const uint64_t b[4], float v[32]) {
+    uint32_t sb = (uint32_t)((b[0] >> 54u) & 3u)
+                | ((uint32_t)((b[1] >> 54u) & 3u) << 2u)
+                | ((uint32_t)((b[2] >> 54u) & 3u) << 4u)
+                | ((uint32_t)((b[3] >> 30u) & 0x3FFFFFFu) << 6u);
+    float d = frac_n4_u32_to_f32(sb);
+    int i;
+    for (i = 0; i < 9; ++i) v[i]      = (float)((int)((b[0] >> (6 * i)) & 63u) - 32) * d;
+    for (i = 0; i < 9; ++i) v[9 + i]  = (float)((int)((b[1] >> (6 * i)) & 63u) - 32) * d;
+    for (i = 0; i < 9; ++i) v[18 + i] = (float)((int)((b[2] >> (6 * i)) & 63u) - 32) * d;
+    for (i = 0; i < 5; ++i) v[27 + i] = (float)((int)((b[3] >> (6 * i)) & 63u) - 32) * d;
 }
 
 static inline void frac_n4_unpack_add_q32(const uint64_t b[4], float v[32]) {
@@ -237,9 +411,7 @@ static inline void frac_n4_seal_block(const float w32[32], uint32_t blk,
     uint32_t e, tr_o[4], gp;
     int i, k;
 
-    for (i = 0; i < 32; ++i) {
-        v[i] = w32[i] * (((smask >> (uint32_t)i) & 1u) ? -1.0f : 1.0f);
-    }
+    frac_n4_apply_sign_mask32(w32, smask, v);
     frac_fwht32(v);
 
     for (i = 0; i < 32; ++i) {
@@ -280,7 +452,7 @@ static inline void frac_n4_seal_block(const float w32[32], uint32_t blk,
 /*
  * Decodes 1 N4 block (32 float32s). Pass `pi = NULL` for 1.00x Scout outer decode,
  * or non-NULL `pi` for 2.00x Master dual-slab decode.
- * Returns number of inline MAC32 verification failures (0 == clean).
+ * Returns number of inline MAC32/prefix/trit/parity verification failures (0 == clean).
  */
 static inline uint32_t frac_n4_decode_block(const FracParticle16 po[4],
                                             const FracParticle16 *pi,
@@ -292,7 +464,7 @@ static inline uint32_t frac_n4_decode_block(const FracParticle16 po[4],
     uint64_t b[4];
     float v[32];
     uint32_t smask;
-    int i, k;
+    int k;
 
     for (k = 0; k < 4; ++k) {
         b[k] = frac_n4_dec_particle56(po[k], gp + (uint32_t)k, (k == 0) ? &tr : NULL, &ok);
@@ -300,8 +472,7 @@ static inline uint32_t frac_n4_decode_block(const FracParticle16 po[4],
     }
     if (prov_out) *prov_out = tr;
 
-    memset(v, 0, sizeof(v));
-    frac_n4_unpack_add_q32(b, v);
+    frac_n4_unpack_set_q32(b, v);
     if (pi) {
         uint64_t rb[4];
         for (k = 0; k < 4; ++k) {
@@ -313,10 +484,40 @@ static inline uint32_t frac_n4_decode_block(const FracParticle16 po[4],
 
     frac_fwht32(v);
     smask = frac_n4_sign_mask32(blk);
-    for (i = 0; i < 32; ++i) {
-        out32[i] = v[i] * (((smask >> (uint32_t)i) & 1u) ? -1.0f : 1.0f);
-    }
+    frac_n4_apply_sign_mask32(v, smask, out32);
     return bad;
+}
+
+/*
+ * Zero-copy read-only N2 overlay decode: decodes `(po ^ xo, pi ^ xi)` without
+ * mutating the shared immutable N4 root slab (safe for lock-free parallel scouts).
+ */
+static inline uint32_t frac_n4_decode_block_with_ov(const FracParticle16 po[4],
+                                                    const FracParticle16 *pi,
+                                                    const FracParticle16 xo[4],
+                                                    const FracParticle16 *xi,
+                                                    uint32_t blk,
+                                                    float out32[32],
+                                                    uint32_t *prov_out) {
+    FracParticle16 eff_o[4];
+    FracParticle16 eff_i[4];
+    int k;
+    for (k = 0; k < 4; ++k) {
+        eff_o[k].c0 = po[k].c0 ^ xo[k].c0;
+        eff_o[k].c1 = po[k].c1 ^ xo[k].c1;
+        eff_o[k].c2 = po[k].c2 ^ xo[k].c2;
+        eff_o[k].c3 = po[k].c3 ^ xo[k].c3;
+    }
+    if (pi && xi) {
+        for (k = 0; k < 4; ++k) {
+            eff_i[k].c0 = pi[k].c0 ^ xi[k].c0;
+            eff_i[k].c1 = pi[k].c1 ^ xi[k].c1;
+            eff_i[k].c2 = pi[k].c2 ^ xi[k].c2;
+            eff_i[k].c3 = pi[k].c3 ^ xi[k].c3;
+        }
+        return frac_n4_decode_block(eff_o, eff_i, blk, out32, prov_out);
+    }
+    return frac_n4_decode_block(eff_o, NULL, blk, out32, prov_out);
 }
 
 /* ---- FracN4Slab Lifecycle & Bulk Operations ---- */
@@ -369,14 +570,11 @@ static inline uint32_t frac_n4_slab_seal_all(FracN4Slab *s, const float *w,
     size_t blk;
     s->epoch = epoch;
     for (blk = 0u; blk < s->n_blocks; ++blk) {
-        float chk[32];
-        frac_n4_seal_block(w + blk * FRAC_N4_BLOCK, (uint32_t)blk, prov, epoch,
-                           &s->outer[blk * FRAC_N4_PARTICLES_PER_BLOCK],
-                           &s->inner[blk * FRAC_N4_PARTICLES_PER_BLOCK]);
+        FracParticle16 *po = &s->outer[blk * FRAC_N4_PARTICLES_PER_BLOCK];
+        FracParticle16 *pi = &s->inner[blk * FRAC_N4_PARTICLES_PER_BLOCK];
+        frac_n4_seal_block(w + blk * FRAC_N4_BLOCK, (uint32_t)blk, prov, epoch, po, pi);
         s->prov[blk] = (uint8_t)(prov % 3u);
-        bad += frac_n4_decode_block(&s->outer[blk * FRAC_N4_PARTICLES_PER_BLOCK],
-                                    &s->inner[blk * FRAC_N4_PARTICLES_PER_BLOCK],
-                                    (uint32_t)blk, chk, NULL);
+        bad += frac_n4_verify_block_mac(po, pi, (uint32_t)blk);
     }
     return bad;
 }
@@ -393,12 +591,11 @@ static inline uint32_t frac_n4_slab_decode_all(const FracN4Slab *s, float *w, in
 }
 
 static inline void frac_n4_xor_into(FracParticle16 *dst, const FracParticle16 *x, size_t n) {
-    size_t i;
-    for (i = 0u; i < n; ++i) {
-        dst[i].c0 ^= x[i].c0;
-        dst[i].c1 ^= x[i].c1;
-        dst[i].c2 ^= x[i].c2;
-        dst[i].c3 ^= x[i].c3;
+    uint64_t *d64 = (uint64_t *)dst;
+    const uint64_t *x64 = (const uint64_t *)x;
+    size_t i, n64 = n * 2u;
+    for (i = 0u; i < n64; ++i) {
+        d64[i] ^= x64[i];
     }
 }
 
@@ -440,10 +637,9 @@ static inline uint32_t frac_n4_ov_build(FracXorOverlay *ov, const FracN4Slab *ba
     for (t = 0u; t < n; ++t) {
         uint32_t blk = ov->blk[t];
         FracParticle16 po[4], pi[4];
-        float chk[32];
         int k;
         frac_n4_seal_block(w_target + (size_t)blk * FRAC_N4_BLOCK, blk, prov, epoch, po, pi);
-        bad += frac_n4_decode_block(po, pi, blk, chk, NULL);
+        bad += frac_n4_verify_block_mac(po, pi, blk);
         for (k = 0; k < 4; ++k) {
             const FracParticle16 *bo = &base->outer[(size_t)blk * 4u + (size_t)k];
             const FracParticle16 *bi = &base->inner[(size_t)blk * 4u + (size_t)k];
@@ -469,6 +665,33 @@ static inline void frac_n4_ov_toggle(FracN4Slab *s, const FracXorOverlay *ov) {
         frac_n4_xor_into(&s->outer[blk * 4u], &ov->xo[(size_t)t * 4u], 4u);
         frac_n4_xor_into(&s->inner[blk * 4u], &ov->xi[(size_t)t * 4u], 4u);
     }
+}
+
+/* Zero-copy read-only decode of an entire slab with an N2 overlay applied without mutating `base` */
+static inline uint32_t frac_n4_slab_decode_with_ov(const FracN4Slab *base,
+                                                   const FracXorOverlay *ov,
+                                                   float *w,
+                                                   int use_inner,
+                                                   uint32_t *prov0_out) {
+    uint32_t bad = 0u;
+    uint32_t ti = 0u;
+    size_t blk;
+    for (blk = 0u; blk < base->n_blocks; ++blk) {
+        const FracParticle16 *po = &base->outer[blk * FRAC_N4_PARTICLES_PER_BLOCK];
+        const FracParticle16 *pi = use_inner ? &base->inner[blk * FRAC_N4_PARTICLES_PER_BLOCK] : NULL;
+        uint32_t *p_out = (blk == 0u) ? prov0_out : NULL;
+        if (ov && ti < ov->n_touched && ov->blk[ti] == (uint32_t)blk) {
+            bad += frac_n4_decode_block_with_ov(
+                po, pi,
+                &ov->xo[(size_t)ti * FRAC_N4_PARTICLES_PER_BLOCK],
+                use_inner ? &ov->xi[(size_t)ti * FRAC_N4_PARTICLES_PER_BLOCK] : NULL,
+                (uint32_t)blk, w + blk * FRAC_N4_BLOCK, p_out);
+            ti++;
+        } else {
+            bad += frac_n4_decode_block(po, pi, (uint32_t)blk, w + blk * FRAC_N4_BLOCK, p_out);
+        }
+    }
+    return bad;
 }
 
 /* ---- Reversible XOR Commit History & Bit-Exact Unfold ---- */
