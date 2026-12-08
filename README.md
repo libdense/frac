@@ -7,7 +7,7 @@
 
 # `frac` — Native Bare-Metal Linux for Softspace (Built on Omarchy)
 
-`frac` runs Linux natively on bare-metal host CPU and GPU hardware (`x86_64` and `aarch64`) across an elastic **Softspace / Softerspace** reversible cavity manifold (`draft-lmtlssss-softspace-01`, IETF Submission `173836`), built on **[Omarchy](https://omarchy.org)** (`omacom/omarchy`, MIT).
+`frac` runs Linux natively on bare-metal host CPU and GPU hardware (`x86_64` and `aarch64`) across an elastic **Softspace / Softerspace** reversible cavity manifold (`draft-lmtlssss-softspace-02`, IETF Submission `173840`), built on **[Omarchy](https://omarchy.org)** (`omacom/omarchy`, MIT).
 
 `frac` performs **zero Boolean gate simulation and zero CPU emulation**. Native Linux processes, physical memory pages, block storage, Wayland scanout, and unmodified POSIX / Transformer workloads execute at full bare-metal host speed directly over dynamically elastic Softspace Pass H cavities (`(1.000 x 10^15 B addressable)` sparse lattice alongside exact measured resident bytes). Interior cavity state transitions $f_i : S \to S$ are bijective (`0` logical bits erased), confining mandatory Landauer erasure ($k_B T \ln 2$ per bit) to the declared boundary cut $B$.
 
