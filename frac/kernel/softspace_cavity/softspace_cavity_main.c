@@ -27,6 +27,8 @@
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 #include <linux/device.h>
+#include <linux/bitmap.h>
+#include <linux/version.h>
 #include <crypto/hash.h>
 
 #include "softspace_cavity.h"
@@ -638,7 +640,11 @@ static int __init softspace_cavity_init(void)
 	}
 
 	g_ssdev->proc_entry = proc_create_single("softspace_meminfo", 0444, NULL, softspace_proc_show);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
 	g_ssdev->sys_class = class_create("softspace");
+#else
+	g_ssdev->sys_class = class_create(THIS_MODULE, "softspace");
+#endif
 	if (!IS_ERR(g_ssdev->sys_class)) {
 		g_ssdev->sys_dev = device_create_with_groups(g_ssdev->sys_class, NULL, MKDEV(0, 0),
 							     g_ssdev, softspace_sysfs_groups, "softspace0");
