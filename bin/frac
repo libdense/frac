@@ -43,6 +43,12 @@ Usage (canonical command + thematic organ alias):
   frac restore [name]          akh              five fail-closed maat checks; Aufhebung uncompute to zero drift
   frac bench-metal [options]   ka               measure pass-h vital circulation & CIRCLE011 D_12 standing-wave residency
   frac verify [--receipt p]    maat             weigh the ib against the feather; write djehuty's record (FRAC-E2E-RECEIPT.json)
+  frac swarm [options]         khepri           two-speed Pure-Softspace IPR hybrid swarm (1000 N2 scouts + 50 N5 refine + control)
+  frac pack [options]          tjem             asymmetric in-RAM Softspace^2 pre-compressor (raw compact bitstream out, 0 B temp)
+  frac compositor [options]    horus            8x8 Hilbert N4 RGBA32F dirty-tile compositor (adaptive Scout/Master + XOR deltas)
+  frac video [options]         ra               fast 1080p Pure-Softspace orbital video renderer + 10k IPR look optimizer
+  frac demo [--runtime-dir d]  heka             run 4-pane Softspace^2 desktop showcase & emit live telemetry JSON
+  frac container [port]                         launch containerized read-only desktop portal (WebGPU + 0 B host disk)
   frac status                  sheut            vessel identity: 16^3 Hilbert lattice, 8 ren tiers, boundary cut, snapshots
   frac lexicon                 djehuty          display the frac theurgic, alchemical, idealist, mathematical & cymatic glossary
   frac omarchy <command...>                     bridge desktop/session commands onto reversible ba overlays
@@ -125,6 +131,29 @@ bench-metal | ka)
 verify | maat)
   ensure_engine
   exec "$ENGINE" verify "$@"
+  ;;
+swarm | khepri)
+  ensure_engine
+  exec "$ENGINE" swarm "$@"
+  ;;
+pack | tjem)
+  ensure_engine
+  exec "$ENGINE" pack "$@"
+  ;;
+compositor | horus)
+  ensure_engine
+  exec "$ENGINE" compositor "$@"
+  ;;
+video | ra)
+  ensure_engine
+  exec "$ENGINE" video "$@"
+  ;;
+demo | heka)
+  ensure_engine
+  exec "$ENGINE" demo "$@"
+  ;;
+container)
+  exec "$OMARCHY_PATH/frac/container/entrypoint.sh" "$@"
   ;;
 lexicon | djehuty | organs)
   ensure_engine
