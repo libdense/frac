@@ -16,6 +16,7 @@
 #include "frac_native_runtime.h"
 #include "frac_sha256.h"
 #include "frac_softspace2.h"
+#include "frac_r15_pbit_softshape.h"
 
 #include <chrono>
 #include <cmath>
@@ -1725,6 +1726,7 @@ int main(int argc, char** argv) {
     if (cmd == "mmu-snap" || cmd == "mmu")                       return cmd_mmu_snap(argc, argv);
     if (cmd == "gpu-probe" || cmd == "gpu")                      return cmd_gpu_probe(argc, argv);
     if (cmd == "bench-std")                                      return cmd_bench_std(argc, argv, root_dir);
+    if (cmd == "verify-r15")                                     return frac_run_r15_verify_and_bench();
     if (cmd == "demo" || cmd == "heka")                          return cmd_demo(argc, argv, root_dir);
     if (cmd == "lexicon" || cmd == "djehuty" || cmd == "organs") return cmd_lexicon();
 

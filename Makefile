@@ -33,6 +33,7 @@ COMMON_OBJS := \
 	$(BUILD_DIR)/frac_mmu_snap.o \
 	$(BUILD_DIR)/frac_gpu_probe.o \
 	$(BUILD_DIR)/frac_softspace2.o \
+	$(BUILD_DIR)/frac_r15_pbit_softshape.o \
 	$(BUILD_DIR)/frac_main.o
 
 NATIVE_WORKLOADS := \
@@ -68,7 +69,10 @@ $(BUILD_DIR)/frac_gpu_probe.o: frac/src/frac_gpu_probe.cpp frac/include/frac_gpu
 $(BUILD_DIR)/frac_softspace2.o: frac/src/frac_softspace2.cpp frac/include/frac_softspace2.h frac/include/frac_n4_slab.h frac/include/frac_merkle_canonical.h frac/include/frac_crypto128.h frac/include/frac_mmu_snap.h frac/include/frac_gpu_probe.h frac/include/frac_cavity.h frac/include/frac_sha256.h | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/frac_main.o: frac/src/frac_main.cpp frac/include/frac_native_runtime.h frac/include/frac_cavity.h frac/include/frac_compositor.h frac/include/frac_crypto128.h frac/include/frac_mmu_snap.h frac/include/frac_gpu_probe.h frac/include/frac_softspace2.h | $(BUILD_DIR)
+$(BUILD_DIR)/frac_r15_pbit_softshape.o: frac/src/frac_r15_pbit_softshape.cpp frac/include/frac_r15_pbit_softshape.h | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/frac_main.o: frac/src/frac_main.cpp frac/include/frac_native_runtime.h frac/include/frac_cavity.h frac/include/frac_compositor.h frac/include/frac_crypto128.h frac/include/frac_mmu_snap.h frac/include/frac_gpu_probe.h frac/include/frac_softspace2.h frac/include/frac_r15_pbit_softshape.h | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/frac_metal_cavity.o: frac/src/frac_metal_cavity.mm frac/include/frac_cavity.h frac/include/frac_pass_h_tables.h | $(BUILD_DIR)
@@ -114,6 +118,9 @@ demo: all
 
 verify: all
 	OMARCHY_PATH="$(CURDIR)" $(ENGINE) verify --receipt "$(CURDIR)/receipts/FRAC-E2E-RECEIPT.json"
+
+verify-r15: $(ENGINE)
+	OMARCHY_PATH="$(CURDIR)" $(ENGINE) verify-r15
 
 clean:
 	rm -rf $(BUILD_DIR)/*.o $(ENGINE) $(WORKLOAD_DIR) $(BUILD_DIR)/*.fracsnap $(BUILD_DIR)/*.ppm $(BUILD_DIR)/*.n4ss /tmp/frac-demo-run
